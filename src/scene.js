@@ -1485,8 +1485,12 @@ export function createStage(element, { preview = false, onError } = {}) {
       : preview === "tree"
         ? 11.4
         : camera.aspect < 0.85
-          ? 14.2
+          ? 14.6
           : 12.2;
+    if (!isGiftPreview && preview !== "tree") {
+      // Shift tree smoothly into the upper canvas on mobile so it clears the bottom sheet
+      controls.target.set(0, camera.aspect < 0.85 ? 1.25 : 2.12, 0);
+    }
     const direction = camera.position.clone().sub(controls.target).normalize();
     camera.position.copy(controls.target).addScaledVector(direction, dist);
     controls.update();
