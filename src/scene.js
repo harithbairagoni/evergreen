@@ -788,11 +788,11 @@ function makeLights(mode, tiersData, glow, group) {
   if (mode === "none") return;
   const lightPoints = [];
   const colorfulPalette = ["#ff5c5c", "#50a6ff", "#ffd15c", "#5ee389", "#ff77b7"];
-  const totalPoints = 120;
+  const totalPoints = 128;
   for (let i = 0; i < totalPoints; i++) {
     const t = i / (totalPoints - 1);
     const y = 0.86 + t * 3.15;
-    const r = 1.66 * (1 - t * 0.78) + 0.05;
+    const r = 1.66 * (1 - t * 0.78) + 0.055;
     const a = t * Math.PI * 13;
     lightPoints.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
   }
@@ -809,14 +809,40 @@ function makeLights(mode, tiersData, glow, group) {
     null,
     group,
   );
+  // Subtle draped gold bead garlands hugging the bottom of each ceramic tier
+  const beadGold = new THREE.MeshPhysicalMaterial({
+    color: "#dfbe72",
+    metalness: 0.85,
+    roughness: 0.22,
+  });
+  const beadGeo = new THREE.SphereGeometry(0.022, 7, 6);
+  const matrix = new THREE.Matrix4();
+  const beadMatrices = [];
+  tiersData.forEach(({ bottomR, y }, ti) => {
+    const beads = Math.max(18, Math.round(bottomR * 22));
+    for (let b = 0; b < beads; b++) {
+      const a = (b / beads) * Math.PI * 2;
+      const sag = Math.abs(Math.sin(a * 3 + ti)) * 0.06;
+      const bx = Math.cos(a) * (bottomR + 0.028);
+      const bz = Math.sin(a) * (bottomR + 0.028);
+      const m = new THREE.Matrix4().makeTranslation(bx, y + 0.055 - sag, bz);
+      beadMatrices.push(m);
+    }
+  });
+  const beadMesh = new THREE.InstancedMesh(beadGeo, beadGold, beadMatrices.length);
+  beadMatrices.forEach((m, i) => beadMesh.setMatrixAt(i, m));
+  group.add(beadMesh);
+
+  let glowMat;
+  let innerGlow;
   if (mode === "colorful") {
-    const bulbGeo = new THREE.SphereGeometry(0.038, 10, 8);
+    const bulbGeo = new THREE.SphereGeometry(0.044, 10, 8);
     const glowPositions = [];
     const glowColors = [];
     lightPoints.forEach((p, i) => {
       if (i % 2 !== 0) return;
       const hex = colorfulPalette[(i / 2) % colorfulPalette.length];
-      const bMat = material(hex, { emissive: hex, emissiveIntensity: 2.2 });
+      const bMat = material(hex, { emissive: hex, emissiveIntensity: 3.1 });
       const b = new THREE.Mesh(bulbGeo, bMat);
       b.position.copy(p);
       group.add(b);
@@ -827,31 +853,29 @@ function makeLights(mode, tiersData, glow, group) {
     const gGeo = new THREE.BufferGeometry();
     gGeo.setAttribute("position", new THREE.Float32BufferAttribute(glowPositions, 3));
     gGeo.setAttribute("color", new THREE.Float32BufferAttribute(glowColors, 3));
-    group.add(
-      new THREE.Points(
-        gGeo,
-        new THREE.PointsMaterial({
-          map: glow,
-          vertexColors: true,
-          size: 0.28,
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          opacity: 0.72,
-        }),
-      ),
-    );
+    glowMat = new THREE.PointsMaterial({
+      map: glow,
+      vertexColors: true,
+      size: 0.44,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      opacity: 0.88,
+    });
+    group.add(new THREE.Points(gGeo, glowMat));
+    innerGlow = new THREE.PointLight("#ffe4c2", 2.1, 6.2, 1.8);
+    innerGlow.position.set(0, 2.35, 0.25);
+    group.add(innerGlow);
   } else {
-    const bulbMat = material("#fff0c6", {
-      emissive: "#f9b852",
-      emissiveIntensity: 2.1,
+    const bulbMat = material("#fff5d4", {
+      emissive: "#ffbe4f",
+      emissiveIntensity: 3.2,
     });
     const bulbs = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.034, 9, 7),
+      new THREE.SphereGeometry(0.04, 9, 7),
       bulbMat,
       lightPoints.length,
     );
-    const matrix = new THREE.Matrix4();
     lightPoints.forEach((p, i) => {
       matrix.makeTranslation(p.x, p.y, p.z);
       bulbs.setMatrixAt(i, matrix);
@@ -865,25 +889,21 @@ function makeLights(mode, tiersData, glow, group) {
         3,
       ),
     );
-    group.add(
-      new THREE.Points(
-        lightsGeo,
-        new THREE.PointsMaterial({
-          map: glow,
-          color: "#ffe4a8",
-          size: 0.24,
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          opacity: 0.58,
-        }),
-      ),
-    );
-    // Warm subtle interior glow beneath ceramic tiers
-    const innerGlow = new THREE.PointLight("#ffd694", 1.2, 4.5, 2);
-    innerGlow.position.set(0, 2.4, 0);
+    glowMat = new THREE.PointsMaterial({
+      map: glow,
+      color: "#ffd98c",
+      size: 0.42,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      opacity: 0.86,
+    });
+    group.add(new THREE.Points(lightsGeo, glowMat));
+    innerGlow = new THREE.PointLight("#ffd27d", 2.4, 6.5, 1.8);
+    innerGlow.position.set(0, 2.35, 0.25);
     group.add(innerGlow);
   }
+  group.userData.lightAnim = { glowMat, innerGlow, baseSize: glowMat.size };
 }
 
 function resolveStyle(options = {}) {
@@ -1055,7 +1075,7 @@ function makeTree(options, gifts = []) {
   const style = resolveStyle(options);
   const glazeSpec = glazeColors[style.glaze];
 
-  // Floor + trunk group (appears first in drop-in sequence)
+  // Floor + trunk + crafted brass base collar + tiny holly sprigs (appears first in drop-in sequence)
   const baseGroup = new THREE.Group();
   makeFloor(style.floor, baseGroup);
   const trunk = material("#473528", { roughness: 0.82 });
@@ -1065,6 +1085,37 @@ function makeTree(options, gifts = []) {
     [0, 0.58, 0],
     baseGroup,
   );
+  // Crafted brass trunk collar grounding the tree into the base
+  const brassCollar = new THREE.MeshPhysicalMaterial({
+    color: "#cfa959",
+    metalness: 0.82,
+    roughness: 0.28,
+  });
+  mesh(
+    new THREE.CylinderGeometry(0.26, 0.34, 0.1, 32),
+    brassCollar,
+    [0, 0.36, 0],
+    baseGroup,
+  );
+  // Delicate holly leaves & red berry clusters tucked around the base
+  const hollyGreen = material("#2d5a3e", { roughness: 0.55 });
+  const berryRed = material("#a8242e", { roughness: 0.22, clearcoat: 0.6 });
+  for (let h = 0; h < 6; h++) {
+    const a = (h / 6) * Math.PI * 2 + 0.35;
+    const hr = 0.42;
+    const sprig = new THREE.Group();
+    sprig.position.set(Math.cos(a) * hr, 0.34, Math.sin(a) * hr);
+    sprig.rotation.y = -a;
+    for (const s of [-0.45, 0.45]) {
+      const leaf = mesh(new THREE.SphereGeometry(0.065, 10, 8), hollyGreen, [0.06, 0.02, s * 0.08], sprig);
+      leaf.scale.set(1.5, 0.35, 0.72);
+      leaf.rotation.y = s;
+    }
+    for (const [bx, bz] of [[0.02, 0], [0.06, 0.03], [0.06, -0.03]]) {
+      mesh(new THREE.SphereGeometry(0.028, 8, 6), berryRed, [bx, 0.048, bz], sprig);
+    }
+    baseGroup.add(sprig);
+  }
   group.add(baseGroup);
 
   // Glossy glazed ceramic tree tiers (7 stacked smooth bell tiers)
@@ -1112,6 +1163,13 @@ function makeTree(options, gifts = []) {
   const topperRestY = lastTier.y + lastTier.height + 0.42;
   const topperGroup = new THREE.Group();
   topperGroup.position.y = topperRestY;
+  // Finial stem connecting the top ceramic tier seamlessly into the gold topper
+  mesh(
+    new THREE.CylinderGeometry(0.024, 0.05, 0.28, 14),
+    gold,
+    [0, -0.34, 0],
+    topperGroup,
+  );
   makeTopper(style.topper, gold, glow, 0, topperGroup);
   group.add(topperGroup);
 
@@ -1227,6 +1285,8 @@ function makeTree(options, gifts = []) {
   }
 
   group.userData.applyIntro = applyIntro;
+  group.userData.giftItems = giftItems;
+  group.userData.lightsGroup = lightsGroup;
   return group;
 }
 
@@ -1330,6 +1390,7 @@ export function createStage(element, { preview = false, onError } = {}) {
   let hasAnimatedOnce = false;
 
   function update(next) {
+    activeJump = null;
     if (content) {
       scene.remove(content);
       disposeObject(content);
@@ -1402,6 +1463,9 @@ export function createStage(element, { preview = false, onError } = {}) {
   let frame;
   let last = performance.now();
   let santaTime = 0;
+  let glowTime = 0;
+  let jumpCooldown = 2.4;
+  let activeJump = null;
   function animate(now) {
     const dt = Math.min((now - last) / 1000, 0.04);
     last = now;
@@ -1409,6 +1473,55 @@ export function createStage(element, { preview = false, onError } = {}) {
       if (content?.userData.applyIntro && !introDone) {
         introElapsed += dt;
         if (content.userData.applyIntro(introElapsed)) introDone = true;
+      }
+      // Soft warm breathing twinkle for tree lights
+      const lightAnim = content?.userData.lightsGroup?.userData.lightAnim;
+      if (lightAnim && !paused && !reduced.matches) {
+        glowTime += dt;
+        const pulse = 0.5 + 0.5 * Math.sin(glowTime * 2.6);
+        const shimmer = 0.5 + 0.5 * Math.sin(glowTime * 5.7 + 1.1);
+        lightAnim.glowMat.opacity = 0.68 + pulse * 0.24 + shimmer * 0.08;
+        lightAnim.glowMat.size = lightAnim.baseSize * (0.94 + pulse * 0.14);
+        if (lightAnim.innerGlow) {
+          lightAnim.innerGlow.intensity = 1.9 + pulse * 0.85;
+        }
+      }
+      // Playful occasional jump & tiny wiggle on a wrapped gift under the tree
+      const giftItems = content?.userData.giftItems;
+      if (introDone && giftItems?.length && !paused && !reduced.matches) {
+        if (!activeJump) {
+          jumpCooldown -= dt;
+          if (jumpCooldown <= 0) {
+            const pick = giftItems[Math.floor(Math.random() * giftItems.length)];
+            activeJump = { item: pick, t: 0, baseRotZ: pick.group.rotation.z };
+            jumpCooldown = 2.8 + Math.random() * 2.4;
+          }
+        } else {
+          activeJump.t += dt / 0.68;
+          const { item, t } = activeJump;
+          if (t >= 1) {
+            item.group.position.y = item.restY;
+            item.group.rotation.z = activeJump.baseRotZ;
+            item.group.scale.setScalar(item.restScale);
+            activeJump = null;
+          } else {
+            const arc = Math.sin(t * Math.PI);
+            const hop = arc * 0.42;
+            item.group.position.y = item.restY + hop;
+            item.group.rotation.z = activeJump.baseRotZ + Math.sin(t * Math.PI * 3) * 0.09 * arc;
+            const squash =
+              t < 0.14
+                ? Math.sin((t / 0.14) * Math.PI) * 0.12
+                : t > 0.84
+                  ? Math.sin(((t - 0.84) / 0.16) * Math.PI) * 0.11
+                  : -arc * 0.06;
+            item.group.scale.set(
+              item.restScale * (1 + squash),
+              item.restScale * (1 - squash * 0.9),
+              item.restScale * (1 + squash),
+            );
+          }
+        }
       }
       // Santa sleigh & reindeer orbit behind & around the tree ONLY when the tree has >= 1 gift!
       const rig = content?.userData.santaRig;
