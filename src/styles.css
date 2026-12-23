@@ -433,6 +433,7 @@ svg {
   --line: #19221e18;
   width: min(490px, calc(100% - 28px));
   max-height: calc(100svh - 32px);
+  max-height: calc(100dvh - 32px);
   max-width: none;
   padding: 0;
   border: 1px solid #19221e18;
@@ -440,7 +441,10 @@ svg {
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 28px 80px #14050859;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   animation: materialize 0.22s var(--ease-out);
   transform-origin: center;
   overscroll-behavior: contain;
@@ -950,7 +954,10 @@ legend {
   gap: 9px;
 }
 .wish-list button {
-  min-height: 66px;
+  min-height: 68px;
+  width: 100%;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   background: var(--tile);
   border: 1px solid #19221e14;
   border-radius: 14px;
@@ -1660,7 +1667,15 @@ legend {
   .modal {
     width: calc(100% - 16px);
     max-height: calc(100svh - 20px);
+    max-height: calc(100dvh - 20px);
     border-radius: 24px;
+  }
+  .booth-paper-mask {
+    width: min(300px, 100%);
+    padding: 0 4px 16px;
+  }
+  .booth-slot {
+    width: min(312px, 100%);
   }
   .modal-inner {
     padding: 20px 18px calc(20px + env(safe-area-inset-bottom));

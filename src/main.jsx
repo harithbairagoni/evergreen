@@ -353,8 +353,9 @@ function storeKey(id, key) {
   }
 }
 function getInitialKey(id) {
-  const key = new URLSearchParams(location.hash.slice(1)).get("owner");
-  return key || storedKey(id);
+  const hashKey = new URLSearchParams(location.hash.slice(1)).get("owner");
+  const queryKey = new URLSearchParams(location.search).get("owner");
+  return hashKey || queryKey || storedKey(id);
 }
 function publicLink(id) {
   return `${location.origin}/t/${id}`;
@@ -2014,6 +2015,14 @@ function App() {
                         >
                           Share tree
                         </button>
+                        {!tree.isOwner && (
+                          <button
+                            className="link-underlined"
+                            onClick={() => setModal("open")}
+                          >
+                            Owner login
+                          </button>
+                        )}
                         {tree.isOwner && (
                           <button
                             className="link-underlined"
@@ -2113,7 +2122,11 @@ function App() {
           ) : (
             <div className="wish-list">
               {gifts.map((g) => (
-                <button key={g.id} onClick={() => setOpened(g)}>
+                <button
+                  type="button"
+                  key={g.id}
+                  onClick={() => setOpened(g)}
+                >
                   <span
                     className="wish-gift"
                     style={{ background: giftColors[g.color] }}
