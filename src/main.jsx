@@ -742,6 +742,89 @@ function PhotoCollage({ photos, onRemove, ownerKey }) {
     </div>
   );
 }
+function PhotoBoothCard({ gift, ownerKey }) {
+  const [printKey, setPrintKey] = useState(0);
+  const srcFor = (p) => {
+    if (p.startsWith("data:") || p.startsWith("http")) return p;
+    if (!ownerKey) return p;
+    const sep = p.includes("?") ? "&" : "?";
+    return `${p}${sep}ownerKey=${encodeURIComponent(ownerKey)}`;
+  };
+  const photos = (gift.photos || []).slice(0, 4);
+  const emojis = gift.emojis || [];
+  const accent = giftColors[gift.color] || "#8c3026";
+  const year = new Date(gift.createdAt || Date.now()).getUTCFullYear();
+
+  return (
+    <div className="booth-stage">
+      <div className="booth-slot" aria-hidden="true">
+        <span className="booth-slot-light" />
+      </div>
+      <div className="booth-paper-mask">
+        <article
+          key={printKey}
+          className="booth-strip"
+          style={{ "--strip-accent": accent }}
+        >
+          <header className="booth-header">
+            <span className="booth-brand">EVERGREEN</span>
+            <span className="booth-date">DEC 25 · {year}</span>
+          </header>
+
+          {photos.length > 0 ? (
+            <div className={`booth-frames count-${photos.length}`}>
+              {photos.map((p, idx) => (
+                <div className="booth-frame" key={idx}>
+                  <img
+                    src={srcFor(p)}
+                    alt={`Photo ${idx + 1} from ${gift.name}`}
+                  />
+                  <span className="booth-frame-no">0{idx + 1}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="booth-empty-frame">
+              <div className="booth-empty-icon">
+                {emojis.length ? emojis.slice(0, 3).join(" ") : "🎄"}
+              </div>
+              <span>A Christmas Wish</span>
+            </div>
+          )}
+
+          {emojis.length > 0 && (
+            <div className="booth-stickers" aria-hidden="true">
+              {emojis.slice(0, 6).map((emoji, i) => (
+                <span
+                  key={i}
+                  className={`booth-sticker pos-${i % 6}`}
+                >
+                  {emoji}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div className="booth-caption">
+            <h3>From {gift.name}</h3>
+            <p>{gift.message}</p>
+            <div className="booth-footer-stamp">
+              <span className="booth-barcode" aria-hidden="true" />
+              <span>WISH #{String(gift.id || "").slice(0, 6).toUpperCase()}</span>
+            </div>
+          </div>
+        </article>
+      </div>
+      <button
+        type="button"
+        className="text-button booth-replay"
+        onClick={() => setPrintKey((k) => k + 1)}
+      >
+        <RotateCcw size={14} /> Print again
+      </button>
+    </div>
+  );
+}
 function OpenTreeDialog({ onClose }) {
   const [treeInput, setTreeInput] = useState("");
   const [accessCode, setAccessCode] = useState("");
@@ -1632,12 +1715,7 @@ function App() {
               <button className="text-button" onClick={() => setOpened(null)}>
                 <ArrowLeft size={16} /> All gifts
               </button>
-              <h3>From {opened.name}</h3>
-              {opened.emojis?.length > 0 && (
-                <div className="wish-emojis">{opened.emojis.join(" ")}</div>
-              )}
-              <PhotoCollage photos={opened.photos} ownerKey={ownerKey} />
-              <p>{opened.message}</p>
+              <PhotoBoothCard gift={opened} ownerKey={ownerKey} />
             </div>
           ) : (
             <div className="wish-list">
