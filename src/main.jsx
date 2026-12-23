@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  Coffee,
   Copy,
   Crop,
   Download,
@@ -946,6 +947,22 @@ function PhotoCollage({ photos, onRemove, ownerKey }) {
     </div>
   );
 }
+const COFFEE_URL = "https://buymeacoffee.com/harithgoud5";
+function CoffeeCTA() {
+  return (
+    <a
+      className="coffee-cta"
+      href={COFFEE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <Coffee size={15} strokeWidth={1.9} aria-hidden="true" />
+      <span>
+        Keeping Evergreen cozy &amp; ad-free — <strong>buy me a hot cocoa</strong>
+      </span>
+    </a>
+  );
+}
 function PhotoCropEditor({ photo, index, onChange, onDone }) {
   const drag = useRef(null);
   function onPointerDown(e) {
@@ -1137,6 +1154,7 @@ function PhotoBoothCard({ gift, ownerKey }) {
           <RotateCcw size={15} /> Print again
         </button>
       </div>
+      <CoffeeCTA />
     </div>
   );
 }
@@ -1566,6 +1584,7 @@ function GiftDialog({ tree, onClose, onSent }) {
               >
                 <ArrowLeft size={16} /> Change the wrapping
               </button>
+              <CoffeeCTA />
             </>
           )}
         </form>
