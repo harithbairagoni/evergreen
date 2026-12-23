@@ -30,6 +30,12 @@ create table if not exists public.gifts (
 
 create index if not exists gift_tree_created_idx on public.gifts(tree_id, created_at);
 
+-- Lock down tables with RLS and grant server-side access to service_role only
+alter table public.trees enable row level security;
+alter table public.gifts enable row level security;
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.trees, public.gifts to service_role;
+
 -- Private storage bucket for gift photos (never publicly readable; served via server-signed URLs after Dec 25 UTC)
 insert into storage.buckets (id, name, public)
 values ('gift-photos', 'gift-photos', false)
