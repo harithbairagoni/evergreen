@@ -8,6 +8,8 @@ import {
   ChevronRight,
   CircleHelp,
   Copy,
+  Crop,
+  Download,
   Gift,
   ImagePlus,
   LockKeyhole,
@@ -105,7 +107,15 @@ function extractTreeCode(raw) {
   if (urlMatch) return urlMatch[1];
   return value.replace(/[^a-zA-Z0-9_-]/g, "");
 }
-async function compressImage(file, maxDim = 1080, quality = 0.78) {
+const BOOTH_SLOTS = [
+  { left: 0.1103, top: 0.1432, width: 0.8103, height: 0.1697 },
+  { left: 0.1077, top: 0.332, width: 0.8128, height: 0.1697 },
+  { left: 0.1077, top: 0.5232, width: 0.8103, height: 0.1714 },
+  { left: 0.1077, top: 0.7127, width: 0.8103, height: 0.1697 },
+];
+const SLOT_ASPECT = 1.54;
+
+async function readImageFile(file) {
   const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -118,18 +128,210 @@ async function compressImage(file, maxDim = 1080, quality = 0.78) {
     el.onerror = () => reject(new Error("Unsupported image format."));
     el.src = dataUrl;
   });
-  let { width, height } = img;
-  if (width > maxDim || height > maxDim) {
-    const ratio = Math.min(maxDim / width, maxDim / height);
-    width = Math.round(width * ratio);
-    height = Math.round(height * ratio);
-  }
+  return { raw: dataUrl, naturalW: img.width, naturalH: img.height, zoom: 1, x: 50, y: 25 };
+}
+
+async function renderCroppedSlot(photo, outW = 924, outH = 600, quality = 0.84) {
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Could not load image."));
+    el.src = photo.raw;
+  });
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = outW;
+  canvas.height = outH;
   const ctx = canvas.getContext("2d");
-  ctx.drawImage(img, 0, 0, width, height);
+  // Cover-fit with user's pan (x, y in 0..100) and zoom (>= 1)
+  const baseScale = Math.max(outW / img.width, outH / img.height);
+  const scale = baseScale * (photo.zoom || 1);
+  const drawW = img.width * scale;
+  const drawH = img.height * scale;
+  const extraX = Math.max(0, drawW - outW);
+  const extraY = Math.max(0, drawH - outH);
+  const offsetX = -extraX * ((photo.x ?? 50) / 100);
+  const offsetY = -extraY * ((photo.y ?? 25) / 100);
+  ctx.fillStyle = "#f4f1ea";
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
   return canvas.toDataURL("image/jpeg", quality);
+}
+
+function loadImageCrossOrigin(src) {
+  return new Promise((resolve, reject) => {
+    const el = new Image();
+    el.crossOrigin = "anonymous";
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Could not load image for download."));
+    el.src = src;
+  });
+}
+
+function wrapCanvasText(ctx, text, maxWidth) {
+  const paragraphs = String(text || "").split("\n");
+  const lines = [];
+  for (const para of paragraphs) {
+    const words = para.split(/\s+/).filter(Boolean);
+    if (!words.length) {
+      lines.push("");
+      continue;
+    }
+    let line = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const test = `${line} ${words[i]}`;
+      if (ctx.measureText(test).width > maxWidth) {
+        lines.push(line);
+        line = words[i];
+      } else {
+        line = test;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+async function downloadPhotoBoothStrip(gift, ownerKey) {
+  const stripW = 780;
+  const stripH = 2416;
+  const frameImg = await loadImageCrossOrigin("/photobooth-frame.jpg");
+  const srcFor = (p) => {
+    if (p.startsWith("data:") || p.startsWith("http")) return p;
+    if (!ownerKey) return p;
+    const sep = p.includes("?") ? "&" : "?";
+    return `${p}${sep}ownerKey=${encodeURIComponent(ownerKey)}`;
+  };
+  const photoUrls = (gift.photos || []).slice(0, 4).map(srcFor);
+  const loadedPhotos = await Promise.all(
+    photoUrls.map((u) => loadImageCrossOrigin(u).catch(() => null)),
+  );
+
+  // Measure message card height so long messages always have generous breathing room
+  const measureCanvas = document.createElement("canvas");
+  const mctx = measureCanvas.getContext("2d");
+  mctx.font = "400 30px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  const msgLines = wrapCanvasText(mctx, gift.message, stripW - 120);
+  const emojiRowH = gift.emojis?.length ? 56 : 0;
+  const noteH = Math.max(240, 150 + emojiRowH + msgLines.length * 44 + 90);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = stripW;
+  canvas.height = stripH + noteH;
+  const ctx = canvas.getContext("2d");
+
+  // 1. Cream photo booth base + message extension with matching grid paper
+  ctx.fillStyle = "#fdfbf3";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 2. Draw user photos underneath or cleanly inside each scalloped slot
+  const drawCover = (img, sx, sy, sw, sh) => {
+    const scale = Math.max(sw / img.width, sh / img.height);
+    const dw = img.width * scale;
+    const dh = img.height * scale;
+    const dx = sx - (dw - sw) / 2;
+    const dy = sy - (dh - sh) * 0.25;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(sx, sy, sw, sh, 10);
+    ctx.clip();
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.restore();
+  };
+
+  // Draw the original cute frame artwork first
+  ctx.drawImage(frameImg, 0, 0, stripW, stripH);
+
+  // Place photos inside the 4 exact slots
+  BOOTH_SLOTS.forEach((slot, idx) => {
+    const photo = loadedPhotos[idx];
+    if (!photo) return;
+    drawCover(
+      photo,
+      slot.left * stripW,
+      slot.top * stripH,
+      slot.width * stripW,
+      slot.height * stripH,
+    );
+  });
+
+  // Top header text inside the frame's clean cream header band
+  const year = new Date(gift.createdAt || Date.now()).getUTCFullYear();
+  ctx.fillStyle = "#6c483d";
+  ctx.textAlign = "center";
+  ctx.font = "italic 400 48px Georgia, 'Times New Roman', serif";
+  ctx.fillText("Evergreen", stripW / 2, 165);
+  ctx.fillStyle = "#9c7b6f";
+  ctx.font = "600 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText(`DECEMBER 25 · ${year}`, stripW / 2, 200);
+
+  // Matching cream graph-paper note card extension below the strip
+  ctx.fillStyle = "#fdfbf3";
+  ctx.fillRect(0, stripH, stripW, noteH);
+  ctx.strokeStyle = "#eae5d6";
+  ctx.lineWidth = 1.5;
+  for (let gx = 0; gx <= stripW; gx += 39) {
+    ctx.beginPath();
+    ctx.moveTo(gx, stripH);
+    ctx.lineTo(gx, stripH + noteH);
+    ctx.stroke();
+  }
+  for (let gy = stripH; gy <= stripH + noteH; gy += 39) {
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(stripW, gy);
+    ctx.stroke();
+  }
+
+  // Subtle dashed divider separating the photo strip from the message note
+  ctx.save();
+  ctx.strokeStyle = "#d3c6b4";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 8]);
+  ctx.beginPath();
+  ctx.moveTo(48, stripH + 6);
+  ctx.lineTo(stripW - 48, stripH + 6);
+  ctx.stroke();
+  ctx.restore();
+
+  let cursorY = stripH + 74;
+  ctx.fillStyle = "#3f2e28";
+  ctx.textAlign = "center";
+  ctx.font = "italic 400 44px Georgia, 'Times New Roman', serif";
+  ctx.fillText(`From ${gift.name}`, stripW / 2, cursorY);
+  cursorY += 52;
+
+  if (gift.emojis?.length) {
+    ctx.font = "34px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillText(gift.emojis.slice(0, 8).join(" "), stripW / 2, cursorY);
+    cursorY += 54;
+  }
+
+  ctx.fillStyle = "#4d433d";
+  ctx.font = "400 30px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  for (const line of msgLines) {
+    ctx.fillText(line, stripW / 2, cursorY);
+    cursorY += 44;
+  }
+
+  // Tiny stamp at very bottom
+  ctx.fillStyle = "#9a8f82";
+  ctx.font = "600 16px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText(
+    `EVERGREEN · WISH #${String(gift.id || "").slice(0, 6).toUpperCase()}`,
+    stripW / 2,
+    stripH + noteH - 36,
+  );
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Could not create image download.");
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `evergreen-wish-${String(gift.name || "friend").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 const keyStorage = (id) => `evergreen:owner:${id}`;
 function storedKey(id) {
@@ -742,8 +944,93 @@ function PhotoCollage({ photos, onRemove, ownerKey }) {
     </div>
   );
 }
+function PhotoCropEditor({ photo, index, onChange, onDone }) {
+  const drag = useRef(null);
+  function onPointerDown(e) {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, y: e.clientY, startX: photo.x, startY: photo.y };
+  }
+  function onPointerMove(e) {
+    if (!drag.current) return;
+    const dx = e.clientX - drag.current.x;
+    const dy = e.clientY - drag.current.y;
+    const nextX = Math.max(0, Math.min(100, drag.current.startX - dx * 0.35));
+    const nextY = Math.max(0, Math.min(100, drag.current.startY - dy * 0.35));
+    onChange({ ...photo, x: nextX, y: nextY });
+  }
+  function onPointerUp() {
+    drag.current = null;
+  }
+  return (
+    <div className="crop-editor">
+      <div className="crop-header">
+        <span>Adjust photo {index + 1} inside frame</span>
+        <button type="button" className="link-underlined dark" onClick={onDone}>
+          Done
+        </button>
+      </div>
+      <div
+        className="crop-viewport"
+        style={{ aspectRatio: String(SLOT_ASPECT) }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <img
+          src={photo.raw}
+          alt={`Adjust photo ${index + 1}`}
+          draggable={false}
+          style={{
+            objectPosition: `${photo.x}% ${photo.y}%`,
+            transform: `scale(${photo.zoom})`,
+            transformOrigin: `${photo.x}% ${photo.y}%`,
+          }}
+        />
+        <span className="crop-hint">Drag to reposition</span>
+      </div>
+      <div className="crop-controls">
+        <label>
+          <span>Zoom</span>
+          <input
+            type="range"
+            min="1"
+            max="2.4"
+            step="0.05"
+            value={photo.zoom}
+            onChange={(e) => onChange({ ...photo, zoom: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          <span>Up / Down</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            value={Math.round(photo.y)}
+            onChange={(e) => onChange({ ...photo, y: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          <span>Left / Right</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            value={Math.round(photo.x)}
+            onChange={(e) => onChange({ ...photo, x: Number(e.target.value) })}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
 function PhotoBoothCard({ gift, ownerKey }) {
   const [printKey, setPrintKey] = useState(0);
+  const [downloading, setDownloading] = useState(false);
+  const [dlError, setDlError] = useState("");
   const srcFor = (p) => {
     if (p.startsWith("data:") || p.startsWith("http")) return p;
     if (!ownerKey) return p;
@@ -752,8 +1039,19 @@ function PhotoBoothCard({ gift, ownerKey }) {
   };
   const photos = (gift.photos || []).slice(0, 4);
   const emojis = gift.emojis || [];
-  const accent = giftColors[gift.color] || "#8c3026";
   const year = new Date(gift.createdAt || Date.now()).getUTCFullYear();
+
+  async function handleDownload() {
+    setDlError("");
+    setDownloading(true);
+    try {
+      await downloadPhotoBoothStrip(gift, ownerKey);
+    } catch (err) {
+      setDlError(err.message || "Could not download image.");
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   return (
     <div className="booth-stage">
@@ -761,67 +1059,79 @@ function PhotoBoothCard({ gift, ownerKey }) {
         <span className="booth-slot-light" />
       </div>
       <div className="booth-paper-mask">
-        <article
-          key={printKey}
-          className="booth-strip"
-          style={{ "--strip-accent": accent }}
-        >
-          <header className="booth-header">
-            <span className="booth-brand">EVERGREEN</span>
-            <span className="booth-date">DEC 25 · {year}</span>
-          </header>
-
-          {photos.length > 0 ? (
-            <div className={`booth-frames count-${photos.length}`}>
-              {photos.map((p, idx) => (
-                <div className="booth-frame" key={idx}>
+        <article key={printKey} className="booth-strip-custom">
+          <div className="booth-art-wrap">
+            <img
+              className="booth-art-bg"
+              src="/photobooth-frame.jpg"
+              alt="Christmas photo booth frame"
+            />
+            <div className="booth-art-title">
+              <strong>Evergreen</strong>
+              <span>DECEMBER 25 · {year}</span>
+            </div>
+            {BOOTH_SLOTS.map((slot, idx) => {
+              const p = photos[idx];
+              if (!p) return null;
+              return (
+                <div
+                  key={idx}
+                  className="booth-art-slot"
+                  style={{
+                    left: `${slot.left * 100}%`,
+                    top: `${slot.top * 100}%`,
+                    width: `${slot.width * 100}%`,
+                    height: `${slot.height * 100}%`,
+                  }}
+                >
                   <img
                     src={srcFor(p)}
                     alt={`Photo ${idx + 1} from ${gift.name}`}
                   />
-                  <span className="booth-frame-no">0{idx + 1}</span>
                 </div>
-              ))}
-            </div>
-          ) : (
-            <div className="booth-empty-frame">
-              <div className="booth-empty-icon">
-                {emojis.length ? emojis.slice(0, 3).join(" ") : "🎄"}
-              </div>
-              <span>A Christmas Wish</span>
-            </div>
-          )}
+              );
+            })}
+          </div>
 
-          {emojis.length > 0 && (
-            <div className="booth-stickers" aria-hidden="true">
-              {emojis.slice(0, 6).map((emoji, i) => (
-                <span
-                  key={i}
-                  className={`booth-sticker pos-${i % 6}`}
-                >
-                  {emoji}
-                </span>
-              ))}
-            </div>
-          )}
-
-          <div className="booth-caption">
+          {/* Matching cream graph-paper message card extension with generous room */}
+          <div className="booth-note-extension">
             <h3>From {gift.name}</h3>
-            <p>{gift.message}</p>
+            {emojis.length > 0 && (
+              <div className="booth-note-emojis">{emojis.join(" ")}</div>
+            )}
+            <p className="booth-note-message">{gift.message}</p>
             <div className="booth-footer-stamp">
               <span className="booth-barcode" aria-hidden="true" />
-              <span>WISH #{String(gift.id || "").slice(0, 6).toUpperCase()}</span>
+              <span>
+                EVERGREEN · WISH #{String(gift.id || "").slice(0, 6).toUpperCase()}
+              </span>
             </div>
           </div>
         </article>
       </div>
-      <button
-        type="button"
-        className="text-button booth-replay"
-        onClick={() => setPrintKey((k) => k + 1)}
-      >
-        <RotateCcw size={14} /> Print again
-      </button>
+      {dlError && (
+        <p className="error" role="alert">
+          {dlError}
+        </p>
+      )}
+      <div className="booth-actions">
+        <button
+          type="button"
+          className="button primary"
+          disabled={downloading}
+          onClick={handleDownload}
+        >
+          <Download size={16} />
+          {downloading ? "Saving PNG…" : "Download photo strip"}
+        </button>
+        <button
+          type="button"
+          className="button secondary dark-outline"
+          onClick={() => setPrintKey((k) => k + 1)}
+        >
+          <RotateCcw size={15} /> Print again
+        </button>
+      </div>
     </div>
   );
 }
@@ -928,6 +1238,7 @@ function GiftDialog({ tree, onClose, onSent }) {
   const [message, setMessage] = useState("");
   const [emojis, setEmojis] = useState([]);
   const [photos, setPhotos] = useState([]);
+  const [editingIdx, setEditingIdx] = useState(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -953,10 +1264,14 @@ function GiftDialog({ tree, onClose, onSent }) {
     }
     setPhotoBusy(true);
     try {
-      const compressed = await Promise.all(
-        files.slice(0, remaining).map((f) => compressImage(f)),
+      const loaded = await Promise.all(
+        files.slice(0, remaining).map((f) => readImageFile(f)),
       );
-      setPhotos((old) => [...old, ...compressed].slice(0, 4));
+      setPhotos((old) => {
+        const next = [...old, ...loaded].slice(0, 4);
+        if (loaded.length > 0) setEditingIdx(old.length);
+        return next;
+      });
     } catch (err) {
       setError(err.message || "Could not process selected photo.");
     } finally {
@@ -974,13 +1289,16 @@ function GiftDialog({ tree, onClose, onSent }) {
     }
     setBusy(true);
     try {
+      const renderedPhotos = await Promise.all(
+        photos.map((p) => renderCroppedSlot(p)),
+      );
       const gift = await request(`/api/trees/${tree.id}/gifts`, {
         method: "POST",
         data: {
           name,
           message,
           emojis,
-          photos,
+          photos: renderedPhotos,
           shape: look.shape,
           material: look.material,
           color: look.color,
@@ -1137,15 +1455,61 @@ function GiftDialog({ tree, onClose, onSent }) {
               </fieldset>
               <fieldset>
                 <legend>
-                  Photos / collage{" "}
+                  Photos / photo booth strip{" "}
                   <span className="selected-label">{photos.length}/4</span>
                 </legend>
-                <PhotoCollage
-                  photos={photos}
-                  onRemove={(idx) =>
-                    setPhotos((old) => old.filter((_, i) => i !== idx))
-                  }
-                />
+                {editingIdx !== null && photos[editingIdx] ? (
+                  <PhotoCropEditor
+                    photo={photos[editingIdx]}
+                    index={editingIdx}
+                    onChange={(next) =>
+                      setPhotos((old) =>
+                        old.map((item, i) => (i === editingIdx ? next : item)),
+                      )
+                    }
+                    onDone={() => setEditingIdx(null)}
+                  />
+                ) : (
+                  photos.length > 0 && (
+                    <div className="upload-preview-grid">
+                      {photos.map((p, idx) => (
+                        <div className="upload-thumb" key={idx}>
+                          <div
+                            className="upload-thumb-window"
+                            style={{ aspectRatio: String(SLOT_ASPECT) }}
+                          >
+                            <img
+                              src={p.raw}
+                              alt={`Photo ${idx + 1}`}
+                              style={{
+                                objectPosition: `${p.x}% ${p.y}%`,
+                                transform: `scale(${p.zoom})`,
+                                transformOrigin: `${p.x}% ${p.y}%`,
+                              }}
+                            />
+                          </div>
+                          <div className="upload-thumb-actions">
+                            <button
+                              type="button"
+                              onClick={() => setEditingIdx(idx)}
+                            >
+                              <Crop size={12} /> Adjust
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Remove photo ${idx + 1}`}
+                              onClick={() =>
+                                setPhotos((old) => old.filter((_, i) => i !== idx))
+                              }
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                )}
                 {photos.length < 4 && (
                   <>
                     <input
