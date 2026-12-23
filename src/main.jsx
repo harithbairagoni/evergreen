@@ -9,6 +9,7 @@ import {
   CircleHelp,
   Copy,
   Gift,
+  ImagePlus,
   LockKeyhole,
   Mail,
   Pause,
@@ -16,72 +17,120 @@ import {
   Plus,
   RotateCcw,
   Share2,
+  SlidersHorizontal,
   Sparkles,
   TreePine,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
-import { createStage, giftColors, ribbonColors, themeColors } from "./scene.js";
+import {
+  createStage,
+  defaultTreeStyle,
+  floorLabels,
+  giftColorLabels,
+  giftColors,
+  giftMaterials,
+  glazeColors,
+  lightLabels,
+  ornamentLabels,
+  ribbonColorLabels,
+  ribbonColors,
+  topperLabels,
+} from "./scene.js";
 import { startMusic } from "./music.js";
 import "./styles.css";
 
 const icon = { size: 19, strokeWidth: 1.7, "aria-hidden": true };
 const defaultLook = {
   shape: "cube",
-  color: "cranberry",
-  ribbon: "gold",
-  pattern: "stars",
+  material: "glossy",
+  color: "sealing",
+  ribbon: "brass",
+  pattern: "solid",
 };
-const themeNames = {
-  classic: "Balsam green",
-  frost: "Winter frost",
-  rose: "Sugar plum",
-};
-const colorNames = {
-  cranberry: "Cranberry",
-  pine: "Pine",
-  cream: "Cream",
-  midnight: "Midnight",
-  blush: "Blush",
-  gold: "Gold",
-  silver: "Silver",
-};
+const EMOJI_CHOICES = [
+  "🎄",
+  "🎁",
+  "✨",
+  "❤️",
+  "❄️",
+  "⭐",
+  "🎅",
+  "🦌",
+  "🕯️",
+  "🍪",
+  "🧦",
+  "🥂",
+  "🎶",
+  "🌟",
+  "💖",
+  "🥳",
+];
 const formShapes = {
-  cube: "Classic",
+  cube: "Cube",
   tall: "Tall",
-  flat: "Wide",
-  round: "Round",
-};
-const patterns = {
-  solid: "Plain",
-  stars: "Stars",
-  stripes: "Stripes",
-  plaid: "Plaid",
+  flat: "Flat",
+  round: "Hatbox",
 };
 const demoGifts = [
   {
     id: "demo-0",
     shape: "cube",
-    color: "cranberry",
-    ribbon: "gold",
-    pattern: "stars",
+    material: "glossy",
+    color: "sealing",
+    ribbon: "brass",
+    pattern: "solid",
   },
   {
     id: "demo-1",
     shape: "tall",
-    color: "cream",
-    ribbon: "pine",
+    material: "stripes",
+    color: "ivory",
+    ribbon: "forest",
     pattern: "stripes",
   },
   {
     id: "demo-2",
     shape: "flat",
-    color: "pine",
-    ribbon: "gold",
+    material: "tartan",
+    color: "forest",
+    ribbon: "brass",
     pattern: "plaid",
   },
 ];
+function extractTreeCode(raw) {
+  const value = (raw || "").trim();
+  const urlMatch = value.match(/\/(?:t|a)\/([\w-]+)/i);
+  if (urlMatch) return urlMatch[1];
+  return value.replace(/[^a-zA-Z0-9_-]/g, "");
+}
+async function compressImage(file, maxDim = 1080, quality = 0.78) {
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.readAsDataURL(file);
+  });
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Unsupported image format."));
+    el.src = dataUrl;
+  });
+  let { width, height } = img;
+  if (width > maxDim || height > maxDim) {
+    const ratio = Math.min(maxDim / width, maxDim / height);
+    width = Math.round(width * ratio);
+    height = Math.round(height * ratio);
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, width, height);
+  return canvas.toDataURL("image/jpeg", quality);
+}
 const keyStorage = (id) => `evergreen:owner:${id}`;
 function storedKey(id) {
   try {
@@ -184,7 +233,7 @@ function Countdown({ unlockAt, serverNow, unlocked, onExpire }) {
   );
 }
 function Stage({
-  theme,
+  style,
   gifts,
   look,
   preview = false,
@@ -207,8 +256,8 @@ function Stage({
     };
   }, [preview]);
   useEffect(() => {
-    controller.current?.update({ theme, gifts, look });
-  }, [theme, gifts, look]);
+    controller.current?.update({ style, gifts, look });
+  }, [style, gifts, look]);
   useEffect(() => {
     controller.current?.setPaused(paused);
   }, [paused]);
@@ -218,7 +267,7 @@ function Stage({
       ref={host}
       role="img"
       aria-label={
-        preview
+        preview === true || preview === "gift"
           ? "3D gift preview"
           : "Interactive Christmas tree surrounded by wrapped gifts"
       }
@@ -238,6 +287,7 @@ function Modal({
   onClose,
   children,
   wide = false,
+  extraWide = false,
   locked = false,
 }) {
   const element = useRef(null),
@@ -253,7 +303,7 @@ function Modal({
   }, []);
   return (
     <dialog
-      className={`modal ${wide ? "wide" : ""}`}
+      className={`modal ${wide ? "wide" : ""} ${extraWide ? "extra-wide" : ""}`}
       ref={element}
       aria-labelledby={headingId}
       onCancel={(e) => {
@@ -284,113 +334,476 @@ function Modal({
     </dialog>
   );
 }
-function ThemePicker({ value, onChange }) {
+function TopperIcon({ type }) {
+  if (type === "diamond")
+    return (
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 2.5L18 12l-6 9.5L6 12z" />
+      </svg>
+    );
+  if (type === "heart")
+    return (
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 20s-7-4.5-8.5-9A5 5 0 0 1 12 6.5 5 5 0 0 1 20.5 11C19 15.5 12 20 12 20z" />
+      </svg>
+    );
+  if (type === "moon")
+    return (
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+        <path d="M16.5 15.5A7 7 0 0 1 11 4a7.5 7.5 0 1 0 8.5 10.5 6.8 6.8 0 0 1-3 1z" />
+      </svg>
+    );
+  if (type === "flower")
+    return (
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <circle cx="12" cy="12" r="2.2" />
+        <circle cx="12" cy="6.8" r="2.8" />
+        <circle cx="17" cy="10.4" r="2.8" />
+        <circle cx="15.1" cy="16.2" r="2.8" />
+        <circle cx="8.9" cy="16.2" r="2.8" />
+        <circle cx="7" cy="10.4" r="2.8" />
+      </svg>
+    );
   return (
-    <fieldset>
-      <legend>Tree style</legend>
-      <div className="themes">
-        {Object.entries(themeNames).map(([id, label]) => (
-          <button
-            type="button"
-            key={id}
-            className={`theme-option ${value === id ? "selected" : ""}`}
-            aria-pressed={value === id}
-            onClick={() => onChange(id)}
-          >
-            <span
-              className="theme-sample"
-              style={{
-                "--tree": themeColors[id][0],
-                "--ornament": themeColors[id][2],
-              }}
-            >
-              <TreePine size={32} strokeWidth={1.4} />
-            </span>
-            <span>{label}</span>
-            {value === id && <Check size={15} className="option-check" />}
-          </button>
-        ))}
-      </div>
-    </fieldset>
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3l2.6 5.5 6.1.8-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.8z" />
+    </svg>
   );
 }
-function CreateDialog({ onClose }) {
-  const [name, setName] = useState(""),
-    [theme, setTheme] = useState("classic"),
-    [saving, setSaving] = useState(false),
-    [error, setError] = useState("");
+function LightsIcon({ type }) {
+  const bulbs =
+    type === "warm"
+      ? ["#f6c453", "#f8d474", "#f6c453"]
+      : type === "colorful"
+        ? ["#e05248", "#4f95df", "#f4b942"]
+        : ["none", "none", "none"];
+  return (
+    <svg viewBox="0 0 48 22" width="44" height="20" fill="none" aria-hidden="true">
+      <path d="M3 5c10 10 32 10 42 0" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      {[12, 24, 36].map((cx, i) => (
+        <g key={cx}>
+          <rect x={cx - 1.5} y={i === 1 ? 10 : 8} width="3" height="2.4" fill="currentColor" rx="0.6" />
+          <circle
+            cx={cx}
+            cy={i === 1 ? 15.2 : 13.2}
+            r="3"
+            fill={bulbs[i]}
+            stroke="currentColor"
+            strokeWidth="1.2"
+          />
+        </g>
+      ))}
+    </svg>
+  );
+}
+function OrnamentIcon({ type }) {
+  if (type === "glass")
+    return (
+      <svg viewBox="0 0 28 28" width="24" height="24" fill="none" aria-hidden="true">
+        <path d="M14 3.5a2 2 0 1 1 0 4" stroke="currentColor" strokeWidth="1.4" />
+        <rect x="11.2" y="6.8" width="5.6" height="3.2" rx="1" fill="#c9a45c" />
+        <circle cx="14" cy="17" r="7.2" fill="#9f2a2a" />
+        <circle cx="11.5" cy="14.5" r="2" fill="#ffffff55" />
+      </svg>
+    );
+  if (type === "vintage")
+    return (
+      <svg viewBox="0 0 28 28" width="24" height="24" fill="none" aria-hidden="true">
+        <rect x="11.5" y="5.5" width="5" height="3" rx="0.8" fill="#b89652" />
+        <ellipse cx="14" cy="16" rx="5.8" ry="8" fill="#d9be83" />
+        <path d="M11 10.5c1.5 3.5 1.5 7.5 0 11M17 10.5c-1.5 3.5-1.5 7.5 0 11" stroke="#8a6b2d55" strokeWidth="1.1" />
+      </svg>
+    );
+  if (type === "ceramic")
+    return (
+      <svg viewBox="0 0 28 28" width="24" height="24" fill="none" aria-hidden="true">
+        <path d="M12.5 5.5a1.5 1.5 0 1 1 3 0" stroke="currentColor" strokeWidth="1.4" />
+        <rect x="11.2" y="6.8" width="5.6" height="3" rx="0.8" fill="#d5cab4" />
+        <circle cx="14" cy="17" r="7.2" fill="#ece7db" stroke="currentColor" strokeWidth="1.1" />
+      </svg>
+    );
+  if (type === "candy")
+    return (
+      <svg viewBox="0 0 28 28" width="24" height="24" fill="none" aria-hidden="true">
+        <path d="M10.5 11.5a4 4 0 1 1 8 0v12.5" stroke="#c83535" strokeWidth="3.6" strokeLinecap="round" />
+        <path d="M10.5 11.5a4 4 0 1 1 8 0v12.5" stroke="#f7f4ee" strokeWidth="3.6" strokeDasharray="3.2 4" strokeLinecap="butt" />
+      </svg>
+    );
+  if (type === "gingerbread")
+    return (
+      <svg viewBox="0 0 28 28" width="24" height="24" fill="none" aria-hidden="true">
+        <circle cx="14" cy="7.5" r="4" fill="#9c6132" />
+        <path d="M7.5 13.5h13M14 11.5v7.5M14 18.5l-3.5 5.5M14 18.5l3.5 5.5" stroke="#9c6132" strokeWidth="3.6" strokeLinecap="round" />
+        <circle cx="12.6" cy="7.1" r="0.8" fill="#fff" />
+        <circle cx="15.4" cy="7.1" r="0.8" fill="#fff" />
+        <circle cx="14" cy="14" r="0.8" fill="#fff" />
+        <circle cx="14" cy="16.8" r="0.8" fill="#fff" />
+      </svg>
+    );
+  return (
+    <svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <circle cx="14" cy="6.8" r="1.8" />
+      <circle cx="14" cy="16.5" r="7" />
+    </svg>
+  );
+}
+function FloorIcon({ type }) {
+  const palette = {
+    plaster: { top: "#eceae3", side: "#cfccc2" },
+    wood: { top: "#b88959", side: "#845d36" },
+    grass: { top: "#648b47", side: "#44632f" },
+    snow: { top: "#eef4f6", side: "#c4d2d8" },
+    skirt: { top: "#9e2929", side: "#d9d4ca" },
+  }[type];
+  return (
+    <svg viewBox="0 0 40 24" width="38" height="22" fill="none" aria-hidden="true">
+      <path d="M4 10v4c0 3.3 7.2 6 16 6s16-2.7 16-6v-4H4z" fill={palette.side} stroke="currentColor" strokeOpacity="0.35" strokeWidth="1" />
+      <ellipse cx="20" cy="10" rx="16" ry="6" fill={palette.top} stroke="currentColor" strokeOpacity="0.35" strokeWidth="1" />
+      {type === "skirt" && (
+        <ellipse cx="20" cy="10" rx="11.5" ry="4" fill="none" stroke="#e4c274" strokeWidth="1.2" strokeDasharray="2 2" />
+      )}
+      {type === "wood" && (
+        <path d="M7 8h26M5.5 11.5h29" stroke="#6c4824" strokeOpacity="0.55" strokeWidth="0.9" />
+      )}
+    </svg>
+  );
+}
+function TreeCustomizerDialog({
+  mode = "create",
+  initialTree,
+  ownerKey,
+  onClose,
+  onSaved,
+}) {
+  const [name, setName] = useState(initialTree?.name || "");
+  const [style, setStyle] = useState({
+    glaze: initialTree?.glaze || defaultTreeStyle.glaze,
+    topper: initialTree?.topper || defaultTreeStyle.topper,
+    lights: initialTree?.lights || defaultTreeStyle.lights,
+    ornaments: initialTree?.ornaments || defaultTreeStyle.ornaments,
+    floor: initialTree?.floor || defaultTreeStyle.floor,
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const set = (key, value) => setStyle((old) => ({ ...old, [key]: value }));
+
   async function submit(e) {
     e.preventDefault();
     setError("");
     setSaving(true);
     try {
-      const { tree, ownerKey } = await request("/api/trees", {
-        method: "POST",
-        data: { name, theme },
-      });
-      storeKey(tree.id, ownerKey);
-      location.assign(`/t/${tree.id}#owner=${ownerKey}`);
+      if (mode === "edit" && initialTree) {
+        const updated = await request(`/api/trees/${initialTree.id}`, {
+          method: "PATCH",
+          ownerKey,
+          data: { name, ...style },
+        });
+        onSaved?.(updated);
+      } else {
+        const { tree, ownerKey: newOwnerKey } = await request("/api/trees", {
+          method: "POST",
+          data: { name, ...style },
+        });
+        storeKey(tree.id, newOwnerKey);
+        location.assign(`/t/${tree.id}#owner=${newOwnerKey}`);
+      }
     } catch (err) {
       setError(err.message);
       setSaving(false);
     }
   }
+
   return (
     <Modal
-      title="Make your tree"
+      extraWide
       locked={saving}
-      subtitle="A little corner of Christmas, just for you."
+      title={mode === "edit" ? "Customize your tree" : "Make your tree"}
+      subtitle="Choose how it looks. You can change it any time."
+      onClose={onClose}
+    >
+      <div className="customizer-layout">
+        <div className="tree-preview">
+          <Stage
+            preview="tree"
+            style={style}
+            gifts={initialTree?.gifts || demoGifts}
+            paused={false}
+          />
+          <div className="preview-caption">
+            <span
+              className="material-dot"
+              style={{ background: glazeColors[style.glaze]?.hex }}
+            />
+            {glazeColors[style.glaze]?.label} · {topperLabels[style.topper]} ·{" "}
+            {floorLabels[style.floor]}
+          </div>
+        </div>
+        <form onSubmit={submit} className="form-stack customizer-form">
+          <label className="field">
+            Your name
+            <input
+              autoFocus={mode === "create"}
+              required
+              maxLength={50}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Harith"
+              autoComplete="given-name"
+            />
+          </label>
+          <fieldset>
+            <legend>
+              Glaze{" "}
+              <span className="selected-label">
+                {glazeColors[style.glaze]?.label}
+              </span>
+            </legend>
+            <div className="glaze-grid">
+              {Object.entries(glazeColors).map(([id, spec]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`glaze-swatch ${style.glaze === id ? "selected" : ""}`}
+                  style={{ "--swatch": spec.hex }}
+                  aria-label={spec.label}
+                  aria-pressed={style.glaze === id}
+                  title={spec.label}
+                  onClick={() => set("glaze", id)}
+                />
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>
+              Topper{" "}
+              <span className="selected-label">
+                {topperLabels[style.topper]}
+              </span>
+            </legend>
+            <div className="tile-grid cols-5">
+              {Object.entries(topperLabels).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`tile-option ${style.topper === id ? "selected" : ""}`}
+                  aria-pressed={style.topper === id}
+                  onClick={() => set("topper", id)}
+                >
+                  <TopperIcon type={id} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>
+              Lights{" "}
+              <span className="selected-label">
+                {lightLabels[style.lights]}
+              </span>
+            </legend>
+            <div className="tile-grid cols-3">
+              {Object.entries(lightLabels).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`tile-option ${style.lights === id ? "selected" : ""}`}
+                  aria-pressed={style.lights === id}
+                  onClick={() => set("lights", id)}
+                >
+                  <LightsIcon type={id} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>
+              Ornaments{" "}
+              <span className="selected-label">
+                {ornamentLabels[style.ornaments]}
+              </span>
+            </legend>
+            <div className="tile-grid cols-3">
+              {Object.entries(ornamentLabels).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`tile-option ${style.ornaments === id ? "selected" : ""}`}
+                  aria-pressed={style.ornaments === id}
+                  onClick={() => set("ornaments", id)}
+                >
+                  <OrnamentIcon type={id} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>
+              Floor{" "}
+              <span className="selected-label">
+                {floorLabels[style.floor]}
+              </span>
+            </legend>
+            <div className="tile-grid cols-5">
+              {Object.entries(floorLabels).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`tile-option ${style.floor === id ? "selected" : ""}`}
+                  aria-pressed={style.floor === id}
+                  onClick={() => set("floor", id)}
+                >
+                  <FloorIcon type={id} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="button primary full" disabled={saving} type="submit">
+            {saving
+              ? mode === "edit"
+                ? "Saving…"
+                : "Creating tree…"
+              : mode === "edit"
+                ? "Save changes"
+                : "Make my tree"}{" "}
+            <ArrowRight {...icon} />
+          </button>
+          <p className="fine-print">
+            <LockKeyhole size={14} /> Free, no account needed. Wishes stay
+            private until Christmas.
+          </p>
+        </form>
+      </div>
+    </Modal>
+  );
+}
+function PhotoCollage({ photos, onRemove, ownerKey }) {
+  if (!photos?.length) return null;
+  const count = Math.min(4, photos.length);
+  const srcFor = (p) => {
+    if (p.startsWith("data:") || p.startsWith("http")) return p;
+    if (!ownerKey) return p;
+    const sep = p.includes("?") ? "&" : "?";
+    return `${p}${sep}ownerKey=${encodeURIComponent(ownerKey)}`;
+  };
+  return (
+    <div className={`photo-collage count-${count}`}>
+      {photos.slice(0, 4).map((p, idx) => (
+        <div className="collage-cell" key={idx}>
+          <img src={srcFor(p)} alt={`Attached gift photo ${idx + 1}`} />
+          {onRemove && (
+            <button
+              type="button"
+              className="collage-remove"
+              aria-label={`Remove photo ${idx + 1}`}
+              onClick={() => onRemove(idx)}
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+function OpenTreeDialog({ onClose }) {
+  const [treeInput, setTreeInput] = useState("");
+  const [accessCode, setAccessCode] = useState("");
+  const [error, setError] = useState("");
+
+  function submit(e) {
+    e.preventDefault();
+    const code = extractTreeCode(treeInput);
+    if (!code) {
+      setError("Paste a tree link or enter its 6-character code.");
+      return;
+    }
+    const cleanAccess = accessCode.trim();
+    if (cleanAccess) {
+      storeKey(code, cleanAccess);
+      location.assign(`/t/${code}#owner=${encodeURIComponent(cleanAccess)}`);
+    } else {
+      location.assign(`/t/${code}`);
+    }
+  }
+
+  return (
+    <Modal
+      title="Open your tree"
+      subtitle="Paste your tree's link, or type its codes."
       onClose={onClose}
     >
       <form onSubmit={submit} className="form-stack">
         <label className="field">
-          Your name
+          Tree code
           <input
             autoFocus
             required
-            maxLength={50}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Harith"
-            autoComplete="given-name"
+            value={treeInput}
+            onChange={(e) => {
+              setTreeInput(e.target.value);
+              setError("");
+            }}
+            placeholder="k7qm2x or full link"
           />
+          <span className="field-hint">
+            The 6 letters and numbers at the end of your link, e.g.{" "}
+            <code>/t/k7qm2x</code>
+          </span>
         </label>
-        <ThemePicker value={theme} onChange={setTheme} />
+        <label className="field">
+          Access code <span className="field-tag">Only if it’s yours</span>
+          <input
+            value={accessCode}
+            onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
+            placeholder="ABCD-EFGH"
+            maxLength={12}
+          />
+          <span className="field-hint">
+            8 letters and numbers given when you made your tree. Without it you
+            visit as a guest.
+          </span>
+        </label>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        <button className="button primary full" disabled={saving} type="submit">
-          {saving ? "Creating tree…" : "Create my tree"}{" "}
-          <ArrowRight {...icon} />
+        <button className="button primary full" type="submit">
+          See the tree <ArrowRight {...icon} />
         </button>
-        <p className="fine-print">
-          <LockKeyhole size={14} /> Your wishes are private until Christmas.
-        </p>
       </form>
     </Modal>
   );
 }
-function ColorPicker({ label, value, choices, onChange }) {
+function ColorPicker({ label, value, choices, labels, onChange, grid = false }) {
   return (
     <fieldset>
       <legend>
-        {label} <span className="selected-label">{colorNames[value]}</span>
+        {label}{" "}
+        <span className="selected-label">{labels[value] || value}</span>
       </legend>
-      <div className="swatches">
+      <div className={grid ? "wrap-color-grid" : "swatches"}>
         {Object.entries(choices).map(([id, hex]) => (
           <button
             key={id}
             type="button"
             className={`swatch ${value === id ? "selected" : ""}`}
             style={{ "--swatch": hex }}
-            aria-label={colorNames[id]}
+            aria-label={labels[id] || id}
             aria-pressed={value === id}
-            title={colorNames[id]}
+            title={labels[id] || id}
             onClick={() => onChange(id)}
           >
-            {value === id && <Check size={16} strokeWidth={2.3} />}
+            {value === id && <Check size={15} strokeWidth={2.4} />}
           </button>
         ))}
       </div>
@@ -398,13 +811,49 @@ function ColorPicker({ label, value, choices, onChange }) {
   );
 }
 function GiftDialog({ tree, onClose, onSent }) {
-  const [look, setLook] = useState(defaultLook),
-    [step, setStep] = useState(1),
-    [name, setName] = useState(""),
-    [message, setMessage] = useState(""),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+  const [look, setLook] = useState(defaultLook);
+  const [step, setStep] = useState(1);
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+  const [emojis, setEmojis] = useState([]);
+  const [photos, setPhotos] = useState([]);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const fileRef = useRef(null);
   const set = (key, value) => setLook((old) => ({ ...old, [key]: value }));
+
+  function toggleEmoji(emoji) {
+    setEmojis((old) => {
+      if (old.includes(emoji)) return old.filter((e) => e !== emoji);
+      if (old.length >= 12) return old;
+      return [...old, emoji];
+    });
+  }
+
+  async function handlePhotos(e) {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    setError("");
+    const remaining = 4 - photos.length;
+    if (remaining <= 0) {
+      setError("You can attach up to 4 photos per gift.");
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      const compressed = await Promise.all(
+        files.slice(0, remaining).map((f) => compressImage(f)),
+      );
+      setPhotos((old) => [...old, ...compressed].slice(0, 4));
+    } catch (err) {
+      setError(err.message || "Could not process selected photo.");
+    } finally {
+      setPhotoBusy(false);
+      e.target.value = "";
+    }
+  }
+
   async function submit(e) {
     e.preventDefault();
     setError("");
@@ -416,7 +865,22 @@ function GiftDialog({ tree, onClose, onSent }) {
     try {
       const gift = await request(`/api/trees/${tree.id}/gifts`, {
         method: "POST",
-        data: { name, message, ...look },
+        data: {
+          name,
+          message,
+          emojis,
+          photos,
+          shape: look.shape,
+          material: look.material,
+          color: look.color,
+          ribbon: look.ribbon,
+          pattern:
+            look.material === "stripes"
+              ? "stripes"
+              : look.material === "tartan"
+                ? "plaid"
+                : "solid",
+        },
       });
       onSent(gift);
     } catch (err) {
@@ -425,15 +889,16 @@ function GiftDialog({ tree, onClose, onSent }) {
       setBusy(false);
     }
   }
+
   return (
     <Modal
-      wide
+      extraWide
       locked={busy}
-      title={step === 1 ? "Wrap a little wish" : "Write your wish"}
+      title={step === 1 ? `A gift for ${tree.name}` : "Write your wish"}
       subtitle={
         step === 1
-          ? `A gift for ${tree.name}`
-          : "Your note will stay sealed until Christmas."
+          ? "Choose the box. It only appears under the tree after you send."
+          : "Add a note, emoji stickers, and up to 4 photos for a collage."
       }
       onClose={onClose}
     >
@@ -445,22 +910,23 @@ function GiftDialog({ tree, onClose, onSent }) {
               className="material-dot"
               style={{ background: giftColors[look.color] }}
             />
-            {colorNames[look.color]} · {patterns[look.pattern]} ·{" "}
-            {colorNames[look.ribbon]} ribbon
+            {formShapes[look.shape]} · {giftMaterials[look.material]?.label} ·{" "}
+            {giftColorLabels[look.color]} · {ribbonColorLabels[look.ribbon]}{" "}
+            ribbon
           </div>
         </div>
         <form className="form-stack gift-form" onSubmit={submit}>
           <div className="steps" aria-label={`Step ${step} of 2`}>
             <span className={step === 1 ? "current" : "done"}>
-              1. Customize
+              1. Choose the box
             </span>
             <span className="step-line" />
-            <span className={step === 2 ? "current" : ""}>2. Message</span>
+            <span className={step === 2 ? "current" : ""}>2. Your message</span>
           </div>
           {step === 1 ? (
             <>
               <fieldset>
-                <legend>Box shape</legend>
+                <legend>Shape</legend>
                 <div className="option-grid">
                   {Object.entries(formShapes).map(([id, label]) => (
                     <button
@@ -475,36 +941,40 @@ function GiftDialog({ tree, onClose, onSent }) {
                   ))}
                 </div>
               </fieldset>
-              <ColorPicker
-                label="Wrapping color"
-                choices={giftColors}
-                value={look.color}
-                onChange={(x) => set("color", x)}
-              />
               <fieldset>
-                <legend>Paper pattern</legend>
-                <div className="option-grid">
-                  {Object.entries(patterns).map(([id, label]) => (
+                <legend>Material</legend>
+                <div className="material-grid">
+                  {Object.entries(giftMaterials).map(([id, spec]) => (
                     <button
                       type="button"
                       key={id}
-                      className={`option ${look.pattern === id ? "selected" : ""}`}
-                      aria-pressed={look.pattern === id}
-                      onClick={() => set("pattern", id)}
+                      className={`material-tile ${look.material === id ? "selected" : ""}`}
+                      aria-pressed={look.material === id}
+                      onClick={() => set("material", id)}
                     >
-                      {label}
+                      <strong>{spec.label}</strong>
+                      <em>{spec.sub}</em>
                     </button>
                   ))}
                 </div>
               </fieldset>
               <ColorPicker
+                label="Color"
+                choices={giftColors}
+                labels={giftColorLabels}
+                value={look.color}
+                grid
+                onChange={(x) => set("color", x)}
+              />
+              <ColorPicker
                 label="Ribbon"
                 choices={ribbonColors}
+                labels={ribbonColorLabels}
                 value={look.ribbon}
                 onChange={(x) => set("ribbon", x)}
               />
               <button className="button primary full" type="submit">
-                Write a wish <ArrowRight {...icon} />
+                Next: your message <ArrowRight {...icon} />
               </button>
             </>
           ) : (
@@ -526,16 +996,74 @@ function GiftDialog({ tree, onClose, onSent }) {
                 <textarea
                   required
                   maxLength={400}
-                  rows={5}
+                  rows={4}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Wishing you a little extra magic this Christmas…"
                 />
                 <span className="character-count">{message.length}/400</span>
               </label>
+              <fieldset>
+                <legend>
+                  Emoji stickers{" "}
+                  <span className="selected-label">
+                    {emojis.length ? emojis.join(" ") : "Optional"}
+                  </span>
+                </legend>
+                <div className="emoji-picker">
+                  {EMOJI_CHOICES.map((emoji) => (
+                    <button
+                      type="button"
+                      key={emoji}
+                      className={`emoji-chip ${emojis.includes(emoji) ? "selected" : ""}`}
+                      aria-pressed={emojis.includes(emoji)}
+                      onClick={() => toggleEmoji(emoji)}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>
+                  Photos / collage{" "}
+                  <span className="selected-label">{photos.length}/4</span>
+                </legend>
+                <PhotoCollage
+                  photos={photos}
+                  onRemove={(idx) =>
+                    setPhotos((old) => old.filter((_, i) => i !== idx))
+                  }
+                />
+                {photos.length < 4 && (
+                  <>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      hidden
+                      onChange={handlePhotos}
+                    />
+                    <button
+                      type="button"
+                      className="upload-button"
+                      disabled={photoBusy}
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      <ImagePlus size={18} />
+                      {photoBusy
+                        ? "Preparing photos…"
+                        : photos.length
+                          ? "Add more photos"
+                          : "Add 1–4 photos for a collage"}
+                    </button>
+                  </>
+                )}
+              </fieldset>
               <p className="fine-print">
-                <LockKeyhole size={15} /> Only {tree.name} can read it after the
-                tree opens.
+                <LockKeyhole size={15} /> Sealed until Dec 25. Your box only
+                appears under {tree.name}’s tree once sent.
               </p>
               {error && (
                 <p className="error" role="alert">
@@ -545,9 +1073,9 @@ function GiftDialog({ tree, onClose, onSent }) {
               <button
                 className="button primary full"
                 type="submit"
-                disabled={busy}
+                disabled={busy || photoBusy}
               >
-                {busy ? "Leaving your gift…" : "Leave your gift"}{" "}
+                {busy ? "Sending your gift…" : "Send gift"}{" "}
                 <Gift {...icon} />
               </button>
               <button
@@ -568,21 +1096,21 @@ function GiftDialog({ tree, onClose, onSent }) {
 function ShareDialog({ tree, ownerKey, onClose }) {
   const [copyStatus, setCopyStatus] = useState("");
   const publicId = useId(),
+    codeId = useId(),
     privateId = useId();
-  const sharing = publicLink(tree.id),
-    privateLink = `${sharing}#owner=${ownerKey}`;
+  const sharing = publicLink(tree.id);
   async function copy(value, label) {
     try {
       await navigator.clipboard.writeText(value);
       setCopyStatus(`${label} copied.`);
     } catch {
-      setCopyStatus("Select the link and copy it manually.");
+      setCopyStatus("Select the value and copy it manually.");
     }
   }
   return (
     <Modal
       title="Share your Christmas tree"
-      subtitle="Send the public link to anyone you want to invite."
+      subtitle="Send this link or tree code to friends so they can leave you a gift."
       onClose={onClose}
     >
       <div className="form-stack">
@@ -604,29 +1132,47 @@ function ShareDialog({ tree, ownerKey, onClose }) {
             </button>
           </div>
         </div>
+        <div className="field">
+          <label htmlFor={codeId}>Tree code</label>
+          <div className="copy-field">
+            <input
+              id={codeId}
+              readOnly
+              value={tree.id}
+              onFocus={(e) => e.target.select()}
+            />
+            <button
+              className="icon-button"
+              aria-label="Copy tree code"
+              onClick={() => copy(tree.id, "Tree code")}
+            >
+              <Copy {...icon} />
+            </button>
+          </div>
+        </div>
         {tree.isOwner && ownerKey && (
           <>
             <div className="field">
-              <label htmlFor={privateId}>Private owner link</label>
+              <label htmlFor={privateId}>Secret owner access code</label>
               <div className="copy-field">
                 <input
                   id={privateId}
                   readOnly
-                  value={privateLink}
+                  value={ownerKey}
                   onFocus={(e) => e.target.select()}
                 />
                 <button
                   className="icon-button"
-                  aria-label="Copy owner link"
-                  onClick={() => copy(privateLink, "Owner link")}
+                  aria-label="Copy owner access code"
+                  onClick={() => copy(ownerKey, "Access code")}
                 >
                   <Copy {...icon} />
                 </button>
               </div>
             </div>
             <p className="fine-print">
-              <LockKeyhole size={16} /> Save this private link. It lets you open
-              your gifts from another device.
+              <LockKeyhole size={16} /> Save this secret code. Use it in “Open
+              your tree” to unlock your gifts on any device.
             </p>
           </>
         )}
@@ -783,8 +1329,14 @@ function App() {
     announce("Your wish is under the tree.");
     refresh();
   }
-  const gifts = tree?.gifts || demoGifts,
-    theme = tree?.theme || "classic";
+  const gifts = tree?.gifts || demoGifts;
+  const treeStyle = {
+    glaze: tree?.glaze || defaultTreeStyle.glaze,
+    topper: tree?.topper || defaultTreeStyle.topper,
+    lights: tree?.lights || defaultTreeStyle.lights,
+    ornaments: tree?.ornaments || defaultTreeStyle.ornaments,
+    floor: tree?.floor || defaultTreeStyle.floor,
+  };
   const treeMissing = !home && error && !tree;
   return (
     <div className="app-shell">
@@ -863,14 +1415,17 @@ function App() {
                     : `Leave a little Christmas magic for ${tree?.name || "your friend"}. Your message will stay tucked inside until Christmas morning.`}
               </p>
               {!home && tree && (
-                <div className="gift-status">
-                  <Gift size={18} strokeWidth={1.6} />
-                  <span>
-                    <strong>{gifts.length}</strong>{" "}
-                    {gifts.length === 1 ? "gift" : "gifts"} under the tree
-                  </span>
-                  {tree.unlocked && <span className="status-pill">Open</span>}
-                </div>
+                <>
+                  <p className="made-on">Made on {dateLabel(tree.createdAt)}</p>
+                  <div className="gift-status">
+                    <Gift size={18} strokeWidth={1.6} />
+                    <span>
+                      <strong>{gifts.length}</strong>{" "}
+                      {gifts.length === 1 ? "gift" : "gifts"} under the tree
+                    </span>
+                    {tree.unlocked && <span className="status-pill">Open</span>}
+                  </div>
+                </>
               )}
               <Countdown
                 unlockAt={tree?.unlockAt || christmas()}
@@ -885,11 +1440,14 @@ function App() {
                       className="button primary"
                       onClick={() => setModal("create")}
                     >
-                      Create my tree <ArrowRight {...icon} />
+                      Make my tree <ArrowRight {...icon} />
                     </button>
-                    <a className="button secondary" href="/t/demo">
-                      Explore a demo <ChevronRight {...icon} />
-                    </a>
+                    <button
+                      className="button secondary"
+                      onClick={() => setModal("open")}
+                    >
+                      Open a tree
+                    </button>
                   </>
                 ) : (
                   tree && (
@@ -909,6 +1467,14 @@ function App() {
                       >
                         <Share2 {...icon} /> Share tree
                       </button>
+                      {tree.isOwner && (
+                        <button
+                          className="button secondary"
+                          onClick={() => setModal("customize")}
+                        >
+                          <SlidersHorizontal {...icon} /> Customize
+                        </button>
+                      )}
                       {tree.isOwner && tree.unlocked && gifts.length > 0 && (
                         <button
                           className="button primary"
@@ -955,7 +1521,7 @@ function App() {
             </span>
           </div>
           <Stage
-            theme={theme}
+            style={treeStyle}
             gifts={gifts}
             stageRef={stageRef}
             paused={paused || !!modal}
@@ -1004,7 +1570,23 @@ function App() {
           How Evergreen works <ArrowRight size={14} />
         </button>
       </footer>
-      {modal === "create" && <CreateDialog onClose={() => setModal(null)} />}
+      {modal === "create" && (
+        <TreeCustomizerDialog mode="create" onClose={() => setModal(null)} />
+      )}
+      {modal === "open" && <OpenTreeDialog onClose={() => setModal(null)} />}
+      {modal === "customize" && tree?.isOwner && (
+        <TreeCustomizerDialog
+          mode="edit"
+          initialTree={tree}
+          ownerKey={ownerKey}
+          onClose={() => setModal(null)}
+          onSaved={(updated) => {
+            setTree(updated);
+            setModal(null);
+            announce("Your tree look has been saved.");
+          }}
+        />
+      )}
       {modal === "help" && <HelpDialog onClose={() => setModal(null)} />}
       {modal === "gift" && tree && (
         <GiftDialog
@@ -1035,6 +1617,10 @@ function App() {
                 <ArrowLeft size={16} /> All gifts
               </button>
               <h3>From {opened.name}</h3>
+              {opened.emojis?.length > 0 && (
+                <div className="wish-emojis">{opened.emojis.join(" ")}</div>
+              )}
+              <PhotoCollage photos={opened.photos} ownerKey={ownerKey} />
               <p>{opened.message}</p>
             </div>
           ) : (
