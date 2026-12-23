@@ -834,77 +834,100 @@ function makeLights(mode, tiersData, glow, group) {
   beadMatrices.forEach((m, i) => beadMesh.setMatrixAt(i, m));
   group.add(beadMesh);
 
-  let glowMat;
+  const blinkGroups = [];
   let innerGlow;
   if (mode === "colorful") {
-    const bulbGeo = new THREE.SphereGeometry(0.044, 10, 8);
-    const glowPositions = [];
-    const glowColors = [];
+    const bulbGeo = new THREE.SphereGeometry(0.046, 10, 8);
+    const groupCount = 3;
+    const buckets = Array.from({ length: groupCount }, () => ({
+      pos: [],
+      col: [],
+      mats: [],
+    }));
     lightPoints.forEach((p, i) => {
       if (i % 2 !== 0) return;
-      const hex = colorfulPalette[(i / 2) % colorfulPalette.length];
-      const bMat = material(hex, { emissive: hex, emissiveIntensity: 3.1 });
+      const gi = Math.floor(i / 2) % groupCount;
+      const hex = colorfulPalette[Math.floor(i / 2) % colorfulPalette.length];
+      const bMat = material(hex, { emissive: hex, emissiveIntensity: 3.4 });
       const b = new THREE.Mesh(bulbGeo, bMat);
       b.position.copy(p);
       group.add(b);
-      glowPositions.push(p.x, p.y, p.z);
       const c = new THREE.Color(hex);
-      glowColors.push(c.r, c.g, c.b);
+      buckets[gi].pos.push(p.x, p.y, p.z);
+      buckets[gi].col.push(c.r, c.g, c.b);
+      buckets[gi].mats.push(bMat);
     });
-    const gGeo = new THREE.BufferGeometry();
-    gGeo.setAttribute("position", new THREE.Float32BufferAttribute(glowPositions, 3));
-    gGeo.setAttribute("color", new THREE.Float32BufferAttribute(glowColors, 3));
-    glowMat = new THREE.PointsMaterial({
-      map: glow,
-      vertexColors: true,
-      size: 0.62,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      opacity: 0.95,
+    buckets.forEach((bucket, gi) => {
+      const gGeo = new THREE.BufferGeometry();
+      gGeo.setAttribute("position", new THREE.Float32BufferAttribute(bucket.pos, 3));
+      gGeo.setAttribute("color", new THREE.Float32BufferAttribute(bucket.col, 3));
+      const gMat = new THREE.PointsMaterial({
+        map: glow,
+        vertexColors: true,
+        size: 0.68,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.95,
+      });
+      group.add(new THREE.Points(gGeo, gMat));
+      blinkGroups.push({
+        glowMat: gMat,
+        bulbMats: bucket.mats,
+        baseSize: 0.68,
+        phase: (gi * Math.PI * 2) / groupCount,
+      });
     });
-    group.add(new THREE.Points(gGeo, glowMat));
-    innerGlow = new THREE.PointLight("#ffe4c2", 3.4, 7.5, 1.6);
+    innerGlow = new THREE.PointLight("#ffe4c2", 3.6, 7.5, 1.6);
     innerGlow.position.set(0, 2.35, 0.35);
     group.add(innerGlow);
   } else {
-    const bulbMat = material("#fff8dc", {
-      emissive: "#ffbe44",
-      emissiveIntensity: 3.8,
-    });
-    const bulbs = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.045, 9, 7),
-      bulbMat,
-      lightPoints.length,
-    );
+    const bulbGeo = new THREE.SphereGeometry(0.046, 9, 7);
+    const groupCount = 3;
+    const buckets = Array.from({ length: groupCount }, () => ({
+      pos: [],
+      mats: [],
+      bMat: material("#fff8dc", {
+        emissive: "#ffbe44",
+        emissiveIntensity: 3.8,
+      }),
+    }));
     lightPoints.forEach((p, i) => {
-      matrix.makeTranslation(p.x, p.y, p.z);
-      bulbs.setMatrixAt(i, matrix);
+      const gi = i % groupCount;
+      const b = new THREE.Mesh(bulbGeo, buckets[gi].bMat);
+      b.position.copy(p);
+      group.add(b);
+      buckets[gi].pos.push(p.x, p.y, p.z);
+      buckets[gi].mats = [buckets[gi].bMat];
     });
-    group.add(bulbs);
-    const lightsGeo = new THREE.BufferGeometry();
-    lightsGeo.setAttribute(
-      "position",
-      new THREE.Float32BufferAttribute(
-        lightPoints.flatMap((p) => [p.x, p.y, p.z]),
-        3,
-      ),
-    );
-    glowMat = new THREE.PointsMaterial({
-      map: glow,
-      color: "#ffd98c",
-      size: 0.64,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      opacity: 0.96,
+    buckets.forEach((bucket, gi) => {
+      const lightsGeo = new THREE.BufferGeometry();
+      lightsGeo.setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(bucket.pos, 3),
+      );
+      const gMat = new THREE.PointsMaterial({
+        map: glow,
+        color: "#ffd98c",
+        size: 0.68,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.96,
+      });
+      group.add(new THREE.Points(lightsGeo, gMat));
+      blinkGroups.push({
+        glowMat: gMat,
+        bulbMats: bucket.mats,
+        baseSize: 0.68,
+        phase: (gi * Math.PI * 2) / groupCount,
+      });
     });
-    group.add(new THREE.Points(lightsGeo, glowMat));
     innerGlow = new THREE.PointLight("#ffd070", 3.8, 7.8, 1.6);
     innerGlow.position.set(0, 2.35, 0.35);
     group.add(innerGlow);
   }
-  group.userData.lightAnim = { glowMat, innerGlow, baseSize: glowMat.size };
+  group.userData.lightAnim = { blinkGroups, innerGlow };
 }
 
 function resolveStyle(options = {}) {
@@ -1485,16 +1508,26 @@ export function createStage(element, { preview = false, onError } = {}) {
         introElapsed += dt;
         if (content.userData.applyIntro(introElapsed)) introDone = true;
       }
-      // Soft warm breathing twinkle for tree lights
+      // Rhythmic per-group Christmas light blinking (alternating twinkling waves)
       const lightAnim = content?.userData.lightsGroup?.userData.lightAnim;
       if (lightAnim && !paused && !reduced.matches) {
         glowTime += dt;
-        const pulse = 0.5 + 0.5 * Math.sin(glowTime * 2.6);
-        const shimmer = 0.5 + 0.5 * Math.sin(glowTime * 5.7 + 1.1);
-        lightAnim.glowMat.opacity = 0.68 + pulse * 0.24 + shimmer * 0.08;
-        lightAnim.glowMat.size = lightAnim.baseSize * (0.94 + pulse * 0.14);
+        const groups = lightAnim.blinkGroups || [];
+        groups.forEach(({ glowMat, bulbMats, baseSize, phase }) => {
+          // Sharp-ish twinkling wave so bulbs noticeably blink on and softly dim
+          const wave = Math.sin(glowTime * 4.2 + phase);
+          const on = wave > -0.1 ? 1 : 0.14;
+          const smooth = 0.5 + 0.5 * Math.sin(glowTime * 4.2 + phase);
+          const intensity = Math.max(0.12, smooth * 0.55 + on * 0.45);
+          glowMat.opacity = intensity * 0.98;
+          glowMat.size = baseSize * (0.55 + intensity * 0.58);
+          bulbMats.forEach((m) => {
+            m.emissiveIntensity = 0.35 + intensity * 3.8;
+          });
+        });
         if (lightAnim.innerGlow) {
-          lightAnim.innerGlow.intensity = 1.9 + pulse * 0.85;
+          lightAnim.innerGlow.intensity =
+            2.6 + 1.1 * (0.5 + 0.5 * Math.sin(glowTime * 3.1));
         }
       }
       // Playful occasional jump & tiny wiggle on a wrapped gift under the tree
