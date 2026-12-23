@@ -1,19 +1,19 @@
 :root {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #19221e;
-  background: #ecebe4;
+  color: #f8f2e8;
+  background: #3d161b;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   line-height: 1.48;
-  --ink: #19221e;
-  --muted: #666c67;
-  --subtle: #858a84;
-  --accent: #1d3028;
-  --accent-hover: #274036;
-  --gold: #c6a04e;
+  --ink: #f8f2e8;
+  --muted: #dfd0cb;
+  --subtle: #c4b0aa;
+  --accent: #e9c273;
+  --accent-hover: #f3d28d;
+  --gold: #e9c273;
   --surface: #f4f3ed;
   --tile: #e8e6de;
-  --line: #19221e18;
+  --line: #f8f2e829;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -25,10 +25,11 @@ body {
   min-width: 320px;
   min-height: 100svh;
   background: radial-gradient(
-    ellipse at 58% 44%,
-    #f6f5f0 0%,
-    #eae9e1 52%,
-    #dfddd4 100%
+    ellipse at 56% 42%,
+    #7f2b31 0%,
+    #581c22 44%,
+    #351015 84%,
+    #250b0f 100%
   );
   color: var(--ink);
   font-size: 16px;
@@ -180,7 +181,7 @@ svg {
   border-radius: 50%;
   border: 0;
   background: transparent;
-  color: #2f3833;
+  color: #f3e8df;
   display: grid;
   place-items: center;
   padding: 0;
@@ -189,8 +190,8 @@ svg {
     color 0.18s ease;
 }
 .icon-minimal:hover {
-  background: #19221e0d;
-  color: var(--ink);
+  background: #ffffff1a;
+  color: #fff;
 }
 
 /* Bottom-left editorial overlay (matches reference video) */
@@ -303,21 +304,21 @@ svg {
     transform 0.16s var(--ease);
 }
 .button.primary {
-  background: var(--accent);
-  color: #f7f6f0;
-  box-shadow: 0 8px 22px #1d302826;
+  background: linear-gradient(145deg, #f3d796, #e2b862);
+  color: #2c1c16;
+  box-shadow: 0 8px 24px #1d080c4d;
 }
 .button.primary:hover {
-  background: var(--accent-hover);
-  box-shadow: 0 10px 26px #1d302834;
+  background: linear-gradient(145deg, #fae2aa, #ecc575);
+  box-shadow: 0 10px 28px #e2b86238;
 }
 .button.secondary {
-  background: #19221e0d;
+  background: #ffffff14;
   color: var(--ink);
   border-color: var(--line);
 }
 .button.secondary:hover {
-  background: #19221e16;
+  background: #ffffff22;
 }
 .button.full {
   width: 100%;
@@ -335,15 +336,15 @@ svg {
   padding: 2px 0;
   font-size: 13.5px;
   font-weight: 500;
-  color: #464e49;
+  color: #eadbd4;
   text-decoration: underline;
   text-underline-offset: 4px;
-  text-decoration-color: #464e4960;
+  text-decoration-color: #eadbd475;
   transition: color 0.18s ease, text-decoration-color 0.18s ease;
 }
 .link-underlined:hover {
-  color: var(--ink);
-  text-decoration-color: var(--ink);
+  color: #fff;
+  text-decoration-color: #fff;
 }
 .text-button {
   display: inline-flex;
@@ -369,9 +370,9 @@ svg {
   gap: 2px;
   padding: 3px;
   border-radius: 100px;
-  background: #f4f3edaa;
+  background: #300f14aa;
   backdrop-filter: blur(12px);
-  border: 1px solid #19221e12;
+  border: 1px solid #ffffff24;
   animation: fadeSlideUp 0.65s var(--ease) 0.14s both;
 }
 .corner-btn {
@@ -380,15 +381,15 @@ svg {
   border-radius: 50%;
   border: 0;
   background: transparent;
-  color: #2f3833;
+  color: #f3e8df;
   display: grid;
   place-items: center;
   padding: 0;
   transition: background 0.16s ease, color 0.16s ease;
 }
 .corner-btn:hover {
-  background: #19221e10;
-  color: var(--ink);
+  background: #ffffff1f;
+  color: #fff;
 }
 
 /* Animations */
@@ -425,6 +426,11 @@ svg {
 
 /* Alabaster modals matching reference screenshots */
 .modal {
+  --ink: #19221e;
+  --muted: #5c635e;
+  --accent: #1d3028;
+  --accent-hover: #274036;
+  --line: #19221e18;
   width: min(490px, calc(100% - 28px));
   max-height: calc(100svh - 32px);
   max-width: none;
@@ -433,7 +439,7 @@ svg {
   border-radius: 26px;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 28px 80px #19221e28;
+  box-shadow: 0 28px 80px #14050859;
   overflow: auto;
   animation: materialize 0.22s var(--ease-out);
   transform-origin: center;
@@ -1053,8 +1059,8 @@ legend {
     max-width: 100%;
     background: linear-gradient(
       to top,
-      #eae9e1f0 65%,
-      #eae9e100
+      #2d0d12e8 65%,
+      #2d0d1200
     );
     padding: 24px 0 0;
   }

@@ -776,12 +776,13 @@ function makeOrnaments(style, tiersData, goldMat, group) {
 function glowTexture() {
   return canvasTexture((ctx, s) => {
     const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-    g.addColorStop(0, "#fff8dfff");
-    g.addColorStop(0.22, "#ffe0a0aa");
-    g.addColorStop(1, "#e7ac5700");
+    g.addColorStop(0, "rgba(255, 252, 232, 1)");
+    g.addColorStop(0.22, "rgba(255, 214, 120, 0.95)");
+    g.addColorStop(0.55, "rgba(255, 172, 68, 0.42)");
+    g.addColorStop(1, "rgba(255, 140, 36, 0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, s, s);
-  }, 64);
+  }, 128);
 }
 
 function makeLights(mode, tiersData, glow, group) {
@@ -856,23 +857,23 @@ function makeLights(mode, tiersData, glow, group) {
     glowMat = new THREE.PointsMaterial({
       map: glow,
       vertexColors: true,
-      size: 0.44,
+      size: 0.62,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      opacity: 0.88,
+      opacity: 0.95,
     });
     group.add(new THREE.Points(gGeo, glowMat));
-    innerGlow = new THREE.PointLight("#ffe4c2", 2.1, 6.2, 1.8);
-    innerGlow.position.set(0, 2.35, 0.25);
+    innerGlow = new THREE.PointLight("#ffe4c2", 3.4, 7.5, 1.6);
+    innerGlow.position.set(0, 2.35, 0.35);
     group.add(innerGlow);
   } else {
-    const bulbMat = material("#fff5d4", {
-      emissive: "#ffbe4f",
-      emissiveIntensity: 3.2,
+    const bulbMat = material("#fff8dc", {
+      emissive: "#ffbe44",
+      emissiveIntensity: 3.8,
     });
     const bulbs = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.04, 9, 7),
+      new THREE.SphereGeometry(0.045, 9, 7),
       bulbMat,
       lightPoints.length,
     );
@@ -892,15 +893,15 @@ function makeLights(mode, tiersData, glow, group) {
     glowMat = new THREE.PointsMaterial({
       map: glow,
       color: "#ffd98c",
-      size: 0.42,
+      size: 0.64,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      opacity: 0.86,
+      opacity: 0.96,
     });
     group.add(new THREE.Points(lightsGeo, glowMat));
-    innerGlow = new THREE.PointLight("#ffd27d", 2.4, 6.5, 1.8);
-    innerGlow.position.set(0, 2.35, 0.25);
+    innerGlow = new THREE.PointLight("#ffd070", 3.8, 7.8, 1.6);
+    innerGlow.position.set(0, 2.35, 0.35);
     group.add(innerGlow);
   }
   group.userData.lightAnim = { glowMat, innerGlow, baseSize: glowMat.size };
@@ -1419,22 +1420,32 @@ export function createStage(element, { preview = false, onError } = {}) {
   }
   let snowPoints = null;
   if (!isGiftPreview && preview !== "tree") {
-    const r = seeded("winter-motes");
+    const r = seeded("winter-snow-effect");
+    const count = 160;
     const positions = [];
-    for (let i = 0; i < 65; i++)
-      positions.push((r() - 0.5) * 11, r() * 6.5, (r() - 0.5) * 8);
+    for (let i = 0; i < count; i++)
+      positions.push((r() - 0.5) * 14, r() * 7.5, (r() - 0.5) * 10);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute(
       "position",
       new THREE.Float32BufferAttribute(positions, 3),
     );
+    const flakeTex = canvasTexture((ctx, s) => {
+      const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+      g.addColorStop(0, "rgba(255,255,255,1)");
+      g.addColorStop(0.45, "rgba(255,250,245,0.85)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, s, s);
+    }, 32);
     snowPoints = new THREE.Points(
       geo,
       new THREE.PointsMaterial({
-        color: "#ffffff",
-        size: 0.04,
+        map: flakeTex,
+        color: "#fffcf8",
+        size: 0.13,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.78,
         depthWrite: false,
       }),
     );
