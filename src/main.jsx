@@ -108,10 +108,10 @@ function extractTreeCode(raw) {
   return value.replace(/[^a-zA-Z0-9_-]/g, "");
 }
 const BOOTH_SLOTS = [
-  { left: 0.1103, top: 0.1432, width: 0.8103, height: 0.1697 },
-  { left: 0.1077, top: 0.332, width: 0.8128, height: 0.1697 },
-  { left: 0.1077, top: 0.5232, width: 0.8103, height: 0.1714 },
-  { left: 0.1077, top: 0.7127, width: 0.8103, height: 0.1697 },
+  { left: 0.055, top: 0.141, width: 0.875, height: 0.176 },
+  { left: 0.055, top: 0.329, width: 0.875, height: 0.176 },
+  { left: 0.055, top: 0.520, width: 0.875, height: 0.176 },
+  { left: 0.055, top: 0.710, width: 0.875, height: 0.176 },
 ];
 const SLOT_ASPECT = 1.54;
 
@@ -194,7 +194,7 @@ function wrapCanvasText(ctx, text, maxWidth) {
 async function downloadPhotoBoothStrip(gift, ownerKey) {
   const stripW = 780;
   const stripH = 2416;
-  const frameImg = await loadImageCrossOrigin("/photobooth-frame.jpg");
+  const frameImg = await loadImageCrossOrigin("/photobooth-frame.png");
   const srcFor = (p) => {
     if (p.startsWith("data:") || p.startsWith("http")) return p;
     if (!ownerKey) return p;
@@ -219,11 +219,11 @@ async function downloadPhotoBoothStrip(gift, ownerKey) {
   canvas.height = stripH + noteH;
   const ctx = canvas.getContext("2d");
 
-  // 1. Cream photo booth base + message extension with matching grid paper
+  // 1. Cream photo booth base behind transparent frame windows
   ctx.fillStyle = "#fdfbf3";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // 2. Draw user photos underneath or cleanly inside each scalloped slot
+  // 2. Draw user photos FIRST so the frame's bears/bows/scalloped edges naturally overlap on top!
   const drawCover = (img, sx, sy, sw, sh) => {
     const scale = Math.max(sw / img.width, sh / img.height);
     const dw = img.width * scale;
@@ -232,27 +232,29 @@ async function downloadPhotoBoothStrip(gift, ownerKey) {
     const dy = sy - (dh - sh) * 0.25;
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(sx, sy, sw, sh, 10);
+    ctx.rect(sx, sy, sw, sh);
     ctx.clip();
     ctx.drawImage(img, dx, dy, dw, dh);
     ctx.restore();
   };
 
-  // Draw the original cute frame artwork first
-  ctx.drawImage(frameImg, 0, 0, stripW, stripH);
-
-  // Place photos inside the 4 exact slots
+  // Fill empty slots with soft pastel cream if fewer than 4 photos
   BOOTH_SLOTS.forEach((slot, idx) => {
     const photo = loadedPhotos[idx];
-    if (!photo) return;
-    drawCover(
-      photo,
-      slot.left * stripW,
-      slot.top * stripH,
-      slot.width * stripW,
-      slot.height * stripH,
-    );
+    const sx = slot.left * stripW;
+    const sy = slot.top * stripH;
+    const sw = slot.width * stripW;
+    const sh = slot.height * stripH;
+    if (photo) {
+      drawCover(photo, sx, sy, sw, sh);
+    } else {
+      ctx.fillStyle = ["#fce7e4", "#e7f4ea", "#fff6e2", "#ffede8"][idx];
+      ctx.fillRect(sx, sy, sw, sh);
+    }
   });
+
+  // 3. Draw the transparent-window Christmas frame artwork ON TOP of the photos!
+  ctx.drawImage(frameImg, 0, 0, stripW, stripH);
 
   // Top header text inside the frame's clean cream header band
   const year = new Date(gift.createdAt || Date.now()).getUTCFullYear();
@@ -1061,18 +1063,9 @@ function PhotoBoothCard({ gift, ownerKey }) {
       <div className="booth-paper-mask">
         <article key={printKey} className="booth-strip-custom">
           <div className="booth-art-wrap">
-            <img
-              className="booth-art-bg"
-              src="/photobooth-frame.jpg"
-              alt="Christmas photo booth frame"
-            />
-            <div className="booth-art-title">
-              <strong>Evergreen</strong>
-              <span>DECEMBER 25 · {year}</span>
-            </div>
             {BOOTH_SLOTS.map((slot, idx) => {
               const p = photos[idx];
-              if (!p) return null;
+              const tint = ["#fce7e4", "#e7f4ea", "#fff6e2", "#ffede8"][idx];
               return (
                 <div
                   key={idx}
@@ -1082,15 +1075,27 @@ function PhotoBoothCard({ gift, ownerKey }) {
                     top: `${slot.top * 100}%`,
                     width: `${slot.width * 100}%`,
                     height: `${slot.height * 100}%`,
+                    background: tint,
                   }}
                 >
-                  <img
-                    src={srcFor(p)}
-                    alt={`Photo ${idx + 1} from ${gift.name}`}
-                  />
+                  {p && (
+                    <img
+                      src={srcFor(p)}
+                      alt={`Photo ${idx + 1} from ${gift.name}`}
+                    />
+                  )}
                 </div>
               );
             })}
+            <img
+              className="booth-art-bg"
+              src="/photobooth-frame.png"
+              alt="Christmas photo booth frame"
+            />
+            <div className="booth-art-title">
+              <strong>Evergreen</strong>
+              <span>DECEMBER 25 · {year}</span>
+            </div>
           </div>
 
           {/* Matching cream graph-paper message card extension with generous room */}

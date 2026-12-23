@@ -1184,14 +1184,19 @@ legend {
   position: relative;
   width: 100%;
   line-height: 0;
+  background: #fdfbf3;
 }
 .booth-art-bg {
+  position: relative;
+  z-index: 2;
   width: 100%;
   height: auto;
   display: block;
+  pointer-events: none;
 }
 .booth-art-title {
   position: absolute;
+  z-index: 3;
   top: 4.5%;
   left: 0;
   right: 0;
@@ -1218,8 +1223,8 @@ legend {
 }
 .booth-art-slot {
   position: absolute;
+  z-index: 1;
   overflow: hidden;
-  border-radius: 4px;
   background: #f4efe6;
 }
 .booth-art-slot img {
