@@ -1,6 +1,6 @@
 import { existsSync, statSync, createReadStream } from "node:fs";
 import { resolve, extname, sep } from "node:path";
-import { InputError } from "./store.mjs";
+import { InputError } from "./validation.mjs";
 
 const media = {
   ".html": "text/html; charset=utf-8",
@@ -12,6 +12,8 @@ const media = {
   ".ico": "image/x-icon",
 };
 
+const MAX_BODY_BYTES = 10 * 1024 * 1024; // Allow up to 4 compressed photos (~2 MB each)
+
 function json(res, status, value) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -20,12 +22,13 @@ function json(res, status, value) {
   });
   res.end(JSON.stringify(value));
 }
+
 async function body(req) {
   let size = 0;
   const parts = [];
   for await (const part of req.iterator({ destroyOnReturn: false })) {
     size += part.length;
-    if (size > 8192) throw new InputError("Request is too large.", 413);
+    if (size > MAX_BODY_BYTES) throw new InputError("Request is too large.", 413);
     parts.push(part);
   }
   try {
@@ -41,21 +44,48 @@ async function body(req) {
 export function createRequestHandler(store, dist) {
   return async (req, res) => {
     try {
-      const pathname = new URL(req.url, "http://localhost").pathname;
+      const url = new URL(req.url, "http://localhost");
+      const pathname = url.pathname;
+      const ownerKey =
+        req.headers["x-owner-key"] || url.searchParams.get("ownerKey") || "";
+
       if (pathname === "/api/trees" && req.method === "POST") {
-        return json(res, 201, store.createTree(await body(req)));
+        return json(res, 201, await store.createTree(await body(req)));
+      }
+      const photoRoute = pathname.match(
+        /^\/api\/trees\/([\w-]+)\/photos\/([\w-]+)\/(\d+)$/,
+      );
+      if (photoRoute && req.method === "GET") {
+        if (!store.readPhoto)
+          return json(res, 404, { error: "Photo not found." });
+        const [, treeId, giftId, idx] = photoRoute;
+        const { bytes, mime } = await store.readPhoto(
+          treeId,
+          giftId,
+          idx,
+          ownerKey,
+        );
+        res.writeHead(200, {
+          "Content-Type": mime,
+          "Cache-Control": "private, max-age=300",
+        });
+        return res.end(bytes);
       }
       const route = pathname.match(/^\/api\/trees\/([\w-]+)(\/gifts)?$/);
       if (route) {
         const [, treeId, giftRoute] = route;
         if (!giftRoute && req.method === "GET") {
-          const tree = store.readTree(treeId, req.headers["x-owner-key"]);
+          const tree = await store.readTree(treeId, ownerKey);
           return tree
             ? json(res, 200, tree)
             : json(res, 404, { error: "This tree could not be found." });
         }
+        if (!giftRoute && req.method === "PATCH") {
+          const tree = await store.updateTree(treeId, ownerKey, await body(req));
+          return json(res, 200, tree);
+        }
         if (giftRoute && req.method === "POST")
-          return json(res, 201, store.addGift(treeId, await body(req)));
+          return json(res, 201, await store.addGift(treeId, await body(req)));
       }
       if (pathname.startsWith("/api/"))
         return json(res, 404, { error: "Page not found." });
