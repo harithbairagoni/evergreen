@@ -906,44 +906,43 @@ function resolveStyle(options = {}) {
   };
 }
 
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+function easeOutBack(t, overshoot = 1.18) {
+  const c1 = overshoot;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+function clamp01(v) {
+  return Math.max(0, Math.min(1, v));
+}
+
 function makeTree(options, gifts = []) {
   const group = new THREE.Group();
   const style = resolveStyle(options);
   const glazeSpec = glazeColors[style.glaze];
 
-  // Floor base disc
-  makeFloor(style.floor, group);
-
-  // Dark walnut wooden trunk
-  const trunk = material("#3e3128", { roughness: 0.8 });
+  // Floor + trunk group (appears first in drop-in sequence)
+  const baseGroup = new THREE.Group();
+  makeFloor(style.floor, baseGroup);
+  const trunk = material("#473528", { roughness: 0.82 });
   mesh(
-    new THREE.CylinderGeometry(0.2, 0.22, 0.62, 28),
+    new THREE.CylinderGeometry(0.19, 0.21, 0.62, 28),
     trunk,
     [0, 0.58, 0],
-    group,
+    baseGroup,
   );
+  group.add(baseGroup);
 
-  // Glossy glazed ceramic tree tiers (7 stacked smooth bell tiers like reference!)
+  // Glossy glazed ceramic tree tiers (7 stacked smooth bell tiers)
   const ceramic = new THREE.MeshPhysicalMaterial({
     color: glazeSpec.hex,
-    roughness: 0.24,
+    roughness: 0.22,
     metalness: 0.04,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.14,
+    clearcoat: 0.94,
+    clearcoatRoughness: 0.12,
   });
-
-  const tiersCount = 7;
-  const tiersData = [];
-  for (let i = 0; i < tiersCount; i++) {
-    const t = i / (tiersCount - 1);
-    const bottomR = 1.66 * (1 - t * 0.75);
-    const topR = bottomR * (i === tiersCount - 1 ? 0.62 : 0.78);
-    const height = 0.58 - t * 0.12;
-    const y = 0.76 + i * 0.455;
-    tiersData.push({ bottomR, topR, height, y });
-    mesh(makeCeramicTierGeometry(bottomR, topR, height), ceramic, [0, y, 0], group);
-  }
-
   const gold = new THREE.MeshPhysicalMaterial({
     color: "#d9b766",
     metalness: 0.82,
@@ -952,13 +951,39 @@ function makeTree(options, gifts = []) {
     emissiveIntensity: 0.12,
   });
 
+  const tiersCount = 7;
+  const tiersData = [];
+  const tierGroups = [];
+  for (let i = 0; i < tiersCount; i++) {
+    const t = i / (tiersCount - 1);
+    const bottomR = 1.66 * (1 - t * 0.75);
+    const topR = bottomR * (i === tiersCount - 1 ? 0.62 : 0.78);
+    const height = 0.58 - t * 0.12;
+    const y = 0.76 + i * 0.455;
+    const info = { bottomR, topR, height, y };
+    tiersData.push(info);
+    const tg = new THREE.Group();
+    tg.position.y = y;
+    mesh(makeCeramicTierGeometry(bottomR, topR, height), ceramic, [0, 0, 0], tg);
+    // Attach this tier's ornaments directly to the tier so they drop together!
+    makeOrnaments(style.ornaments, [{ bottomR, topR, height, y: 0 }], gold, tg);
+    group.add(tg);
+    tierGroups.push({ group: tg, restY: y, index: i });
+  }
+
   const glow = glowTexture();
-  makeOrnaments(style.ornaments, tiersData, gold, group);
-  makeLights(style.lights, tiersData, glow, group);
+  const lightsGroup = new THREE.Group();
+  makeLights(style.lights, tiersData, glow, lightsGroup);
+  group.add(lightsGroup);
 
   const lastTier = tiersData[tiersData.length - 1];
-  makeTopper(style.topper, gold, glow, lastTier.y + lastTier.height + 0.42, group);
+  const topperRestY = lastTier.y + lastTier.height + 0.42;
+  const topperGroup = new THREE.Group();
+  topperGroup.position.y = topperRestY;
+  makeTopper(style.topper, gold, glow, 0, topperGroup);
+  group.add(topperGroup);
 
+  const giftItems = [];
   gifts.slice(0, 36).forEach((gift, i) => {
     const item = makeGift(gift);
     const random = seeded(gift.id || String(i));
@@ -969,13 +994,69 @@ function makeTree(options, gifts = []) {
       (slot * (ring ? 12 : 5) * 2 * Math.PI) / (ring ? 25 : 11) +
       (ring ? 0.48 : 0);
     const radius = ring ? 2.28 : 1.76;
-    item.position.set(Math.sin(angle) * radius, 0.32, Math.cos(angle) * radius);
+    const restY = 0.32;
+    item.position.set(Math.sin(angle) * radius, restY, Math.cos(angle) * radius);
     item.rotation.y = angle + random() * 0.7 - 0.25;
     const scale = ring ? 0.56 : 0.8;
     item.scale.setScalar(scale);
     group.add(item);
+    giftItems.push({ group: item, restY, restScale: scale, index: i });
   });
 
+  // Apply assembly progress at elapsed seconds `elapsed`.
+  function applyIntro(elapsed) {
+    // 1. Platform + trunk settle in (0.00s - 0.32s)
+    const bt = clamp01(elapsed / 0.32);
+    const bs = 0.86 + 0.14 * easeOutBack(bt, 0.9);
+    baseGroup.scale.set(bs, Math.max(0.01, bs), bs);
+    baseGroup.visible = elapsed >= 0;
+
+    // 2. Ceramic tiers + ornaments drop bottom-to-top (0.10s onwards)
+    tierGroups.forEach(({ group: tg, restY, index }) => {
+      const start = 0.08 + index * 0.085;
+      const local = clamp01((elapsed - start) / 0.48);
+      tg.visible = elapsed >= start - 0.01;
+      const eased = easeOutBack(local, 1.05);
+      tg.position.y = restY + (1 - eased) * 1.9;
+      const s = 0.9 + 0.1 * easeOutCubic(local);
+      tg.scale.set(s, s, s);
+    });
+
+    // 3. String lights appear once lower/mid tiers are seated
+    const lt = clamp01((elapsed - 0.52) / 0.38);
+    lightsGroup.visible = lt > 0.02;
+    const ls = 0.94 + 0.06 * easeOutCubic(lt);
+    lightsGroup.scale.set(ls, ls, ls);
+
+    // 4. Gold topper pops onto peak
+    const tt = clamp01((elapsed - 0.78) / 0.38);
+    topperGroup.visible = tt > 0.01;
+    const ts = Math.max(0.01, easeOutBack(tt, 1.6));
+    topperGroup.scale.setScalar(ts);
+    topperGroup.position.y = topperRestY + (1 - easeOutCubic(tt)) * 0.95;
+
+    // 5. Gift boxes drop from high above the tree with soft landing bounce
+    giftItems.forEach(({ group: g, restY, restScale, index }) => {
+      const start = 0.86 + Math.min(index, 12) * 0.09;
+      const local = clamp01((elapsed - start) / 0.52);
+      g.visible = elapsed >= start;
+      if (!g.visible) return;
+      const drop = easeOutBack(local, 0.85);
+      g.position.y = restY + (1 - drop) * 4.2;
+      // Subtle squash on landing right around local 0.72..1.0
+      const bounce =
+        local > 0.68 ? Math.sin(((local - 0.68) / 0.32) * Math.PI) * 0.11 : 0;
+      g.scale.set(
+        restScale * (1 + bounce),
+        restScale * (1 - bounce * 0.85),
+        restScale * (1 + bounce),
+      );
+    });
+
+    return elapsed >= 0.86 + Math.min(giftItems.length, 12) * 0.09 + 0.56;
+  }
+
+  group.userData.applyIntro = applyIntro;
   return group;
 }
 
@@ -1045,9 +1126,9 @@ export function createStage(element, { preview = false, onError } = {}) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let paused = reduced.matches;
   controls.autoRotate = !paused;
-  scene.add(new THREE.HemisphereLight("#f5f3ec", "#46544e", 1.15));
-  const light = new THREE.DirectionalLight("#fff6e4", 2.1);
-  light.position.set(-4, 8, 5);
+  scene.add(new THREE.HemisphereLight("#ffffff", "#b8b4aa", 1.25));
+  const light = new THREE.DirectionalLight("#fff8eb", 2.0);
+  light.position.set(-4.5, 9, 5.5);
   light.castShadow = true;
   light.shadow.mapSize.set(1024, 1024);
   light.shadow.camera.left = -5;
@@ -1055,11 +1136,29 @@ export function createStage(element, { preview = false, onError } = {}) {
   light.shadow.camera.top = 6;
   light.shadow.camera.bottom = -4;
   light.shadow.bias = -0.0005;
+  light.shadow.radius = 4;
   scene.add(light);
-  const rim = new THREE.DirectionalLight("#d6e8ef", 1.25);
+  const rim = new THREE.DirectionalLight("#eef4f6", 1.0);
   rim.position.set(5, 4, -5);
   scene.add(rim);
+
+  // Soft shadow catcher under the circular platform so it floats naturally on the warm light canvas.
+  if (!isGiftPreview) {
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 18),
+      new THREE.ShadowMaterial({ opacity: 0.14 }),
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -0.02;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
+  }
+
   let content;
+  let introElapsed = 0;
+  let introDone = reduced.matches;
+  let hasAnimatedOnce = false;
+
   function update(next) {
     if (content) {
       scene.remove(content);
@@ -1069,13 +1168,30 @@ export function createStage(element, { preview = false, onError } = {}) {
       ? makeGift(next.look)
       : makeTree(next.style || { theme: next.theme }, next.gifts);
     scene.add(content);
+    if (content.userData.applyIntro) {
+      if (!hasAnimatedOnce && !reduced.matches && preview !== "tree") {
+        introElapsed = 0;
+        introDone = false;
+        hasAnimatedOnce = true;
+        content.userData.applyIntro(0);
+      } else {
+        content.userData.applyIntro(10);
+        introDone = true;
+      }
+    }
+  }
+  function replay() {
+    if (!content?.userData.applyIntro || reduced.matches) return;
+    introElapsed = 0;
+    introDone = false;
+    content.userData.applyIntro(0);
   }
   let snowPoints = null;
   if (!isGiftPreview && preview !== "tree") {
-    const r = seeded("winter");
+    const r = seeded("winter-motes");
     const positions = [];
-    for (let i = 0; i < 110; i++)
-      positions.push((r() - 0.5) * 12, r() * 7, (r() - 0.5) * 9);
+    for (let i = 0; i < 65; i++)
+      positions.push((r() - 0.5) * 11, r() * 6.5, (r() - 0.5) * 8);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute(
       "position",
@@ -1084,10 +1200,10 @@ export function createStage(element, { preview = false, onError } = {}) {
     snowPoints = new THREE.Points(
       geo,
       new THREE.PointsMaterial({
-        color: "#dcebe4",
-        size: 0.035,
+        color: "#ffffff",
+        size: 0.04,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.42,
         depthWrite: false,
       }),
     );
@@ -1104,8 +1220,8 @@ export function createStage(element, { preview = false, onError } = {}) {
       : preview === "tree"
         ? 11.4
         : camera.aspect < 0.85
-          ? 14.8
-          : 12.6;
+          ? 14.2
+          : 12.2;
     const direction = camera.position.clone().sub(controls.target).normalize();
     camera.position.copy(controls.target).addScaledVector(direction, dist);
     controls.update();
@@ -1119,11 +1235,15 @@ export function createStage(element, { preview = false, onError } = {}) {
     const dt = Math.min((now - last) / 1000, 0.04);
     last = now;
     if (!document.hidden) {
+      if (content?.userData.applyIntro && !introDone) {
+        introElapsed += dt;
+        if (content.userData.applyIntro(introElapsed)) introDone = true;
+      }
       if (snowPoints && !paused) {
         const p = snowPoints.geometry.attributes.position;
         for (let i = 0; i < p.count; i++) {
-          let y = p.getY(i) - dt * (0.1 + (i % 5) * 0.022);
-          p.setY(i, y < 0 ? 7 : y);
+          let y = p.getY(i) - dt * (0.07 + (i % 5) * 0.018);
+          p.setY(i, y < 0 ? 6.5 : y);
         }
         p.needsUpdate = true;
       }
@@ -1135,6 +1255,7 @@ export function createStage(element, { preview = false, onError } = {}) {
   frame = requestAnimationFrame(animate);
   return {
     update,
+    replay,
     rotate(direction) {
       const offset = camera.position
         .clone()

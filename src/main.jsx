@@ -190,14 +190,46 @@ function timeParts(ms) {
     minutes % 60,
   ];
 }
-function Countdown({ unlockAt, serverNow, unlocked, onExpire }) {
+function EvergreenLogo() {
+  return (
+    <span className="evergreen-logo">
+      <svg
+        viewBox="0 0 36 40"
+        width="26"
+        height="29"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M18 1.5l1.6 3.5 3.8.5-2.8 2.6.7 3.7-3.3-1.9-3.3 1.9.7-3.7-2.8-2.6 3.8-.5L18 1.5z"
+          fill="#c7a24f"
+        />
+        <path
+          d="M18 11.5c-2.1 0-4.8 5.2-6.4 7.1-.3.4 0 1 .6 1h11.6c.6 0 .9-.6.6-1-1.6-1.9-4.3-7.1-6.4-7.1z"
+          fill="#5e7f6f"
+        />
+        <path
+          d="M18 18c-3.5 0-7.2 6-9.5 8.1-.4.4-.1 1.1.5 1.1h18c.6 0 .9-.7.5-1.1-2.3-2.1-6-8.1-9.5-8.1z"
+          fill="#3f6152"
+        />
+        <path
+          d="M18 24.8c-4.8 0-9.5 6.4-12.2 8.5-.5.4-.2 1.2.4 1.2h23.6c.6 0 .9-.8.4-1.2-2.7-2.1-7.4-8.5-12.2-8.5z"
+          fill="#21352d"
+        />
+        <rect x="15.8" y="34.2" width="4.4" height="4.2" rx="1" fill="#70523c" />
+      </svg>
+      <span className="evergreen-wordmark">Evergreen</span>
+    </span>
+  );
+}
+function CountdownLine({ unlockAt, serverNow, unlocked, onExpire }) {
   const [now, setNow] = useState(Date.now());
   const offset = useRef(0);
   useEffect(() => {
     offset.current = serverNow ? serverNow - Date.now() : 0;
   }, [serverNow]);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(timer);
   }, []);
   const remaining = unlockAt - now - offset.current;
@@ -210,26 +242,22 @@ function Countdown({ unlockAt, serverNow, unlocked, onExpire }) {
   }, [remaining, unlocked, onExpire]);
   if (unlocked)
     return (
-      <div className="opened">
-        <Sparkles {...icon} /> Christmas is here. The wishes are ready.
-      </div>
+      <p className="countdown-inline opened-inline">
+        <Sparkles size={14} aria-hidden="true" /> Christmas is here. Open your
+        wishes.
+      </p>
     );
-  const values = timeParts(remaining);
+  const [days, hours, mins] = timeParts(remaining);
+  const label =
+    days > 0
+      ? `${days} ${days === 1 ? "day" : "days"} ${hours} h`
+      : hours > 0
+        ? `${hours} h ${mins} m`
+        : `${mins} m`;
   return (
-    <div className="countdown">
-      <div className="countdown-label">
-        <LockKeyhole size={14} aria-hidden="true" /> Opens on Christmas{" "}
-        <span>·</span> {dateLabel(unlockAt)}
-      </div>
-      <div className="countdown-values">
-        {values.map((v, i) => (
-          <div className="countdown-unit" key={i}>
-            <strong>{String(v).padStart(2, "0")}</strong>
-            <small>{["days", "hours", "mins"][i]}</small>
-          </div>
-        ))}
-      </div>
-    </div>
+    <p className="countdown-inline">
+      <strong>{label}</strong> left to leave a gift before it’s opened.
+    </p>
   );
 }
 function Stage({
@@ -1340,49 +1368,54 @@ function App() {
   const treeMissing = !home && error && !tree;
   return (
     <div className="app-shell">
+      <div className="full-stage-layer" aria-label="Christmas tree scene">
+        <Stage
+          style={treeStyle}
+          gifts={gifts}
+          stageRef={stageRef}
+          paused={paused || !!modal}
+        />
+      </div>
+
       <header className="site-header">
         <a className="wordmark" href="/" aria-label="Evergreen home">
-          <span className="brand-icon">
-            <TreePine size={25} strokeWidth={1.65} />
-          </span>{" "}
-          evergreen<span className="brand-period">.</span>
+          <EvergreenLogo />
         </a>
         <nav className="header-actions">
           <button
-            className="header-help"
+            className="icon-minimal"
             aria-label="How it works"
+            title="How it works"
             onClick={() => setModal("help")}
           >
             <CircleHelp {...icon} />
-            <span>How it works</span>
           </button>
           <button
-            className="sound-button"
+            className="icon-minimal"
+            onClick={() => stageRef.current?.replay()}
+            aria-label="Replay tree animation"
+            title="Replay animation"
+          >
+            <Sparkles {...icon} />
+          </button>
+          <button
+            className="icon-minimal"
             onClick={toggleSound}
             aria-pressed={sound}
             aria-label={sound ? "Turn music off" : "Turn music on"}
+            title={sound ? "Sound on" : "Sound off"}
           >
             {sound ? <Volume2 {...icon} /> : <VolumeX {...icon} />}
-            <span>{sound ? "Sound on" : "Sound off"}</span>
           </button>
-          {!home && (
-            <a
-              className="header-create"
-              href="/"
-              aria-label="Create your own tree"
-            >
-              <Plus {...icon} />
-              <span>Make yours</span>
-            </a>
-          )}
         </nav>
       </header>
-      <main className="main-grid">
+
+      <main className="overlay-main">
         <section className="intro" aria-live="polite">
           {treeMissing ? (
             <>
               <h1>Tree not found.</h1>
-              <p>{error}</p>
+              <p className="intro-meta">{error}</p>
               <a className="button primary" href="/">
                 Go home <ArrowRight {...icon} />
               </a>
@@ -1391,48 +1424,48 @@ function App() {
             <>
               {!home && tree?.isOwner && (
                 <div className="owner-label">
-                  <Check size={14} /> Your private tree
+                  <Check size={13} /> Your private tree · Code {tree.id}
                 </div>
               )}
               {home ? (
                 <h1>
-                  A tree full of
+                  Let your friends
                   <br />
-                  <em>little wishes.</em>
+                  fill your tree.
                 </h1>
               ) : (
-                <h1>
-                  {tree?.name || "Christmas"}’s
-                  <br />
-                  <em>Christmas tree.</em>
-                </h1>
+                <h1>{tree?.name || "Christmas"}’s tree</h1>
               )}
-              <p className="intro-description">
-                {home
-                  ? "Create a tree, share it with your favorite people, and wake up on Christmas to a collection of heartfelt wishes."
-                  : tree?.isOwner
-                    ? "Share your tree with the people you love. Their little wishes will be yours to open on Christmas."
-                    : `Leave a little Christmas magic for ${tree?.name || "your friend"}. Your message will stay tucked inside until Christmas morning.`}
-              </p>
+              {home ? (
+                <p className="intro-meta">
+                  They leave you gifts with a message, emojis, and photos
+                  inside. You open them on December 25.
+                </p>
+              ) : (
+                tree && (
+                  <p className="intro-meta">
+                    Made on {dateLabel(tree.createdAt)}
+                  </p>
+                )
+              )}
+
+              <div className="intro-divider" />
+
               {!home && tree && (
-                <>
-                  <p className="made-on">Made on {dateLabel(tree.createdAt)}</p>
-                  <div className="gift-status">
-                    <Gift size={18} strokeWidth={1.6} />
-                    <span>
-                      <strong>{gifts.length}</strong>{" "}
-                      {gifts.length === 1 ? "gift" : "gifts"} under the tree
-                    </span>
-                    {tree.unlocked && <span className="status-pill">Open</span>}
-                  </div>
-                </>
+                <p className="gift-count-line">
+                  <strong>{gifts.length}</strong>{" "}
+                  {gifts.length === 1 ? "gift" : "gifts"} under the tree
+                  {tree.unlocked && <span className="status-pill">Open</span>}
+                </p>
               )}
-              <Countdown
+
+              <CountdownLine
                 unlockAt={tree?.unlockAt || christmas()}
                 serverNow={tree?.serverNow}
                 unlocked={tree?.unlocked}
                 onExpire={refresh}
               />
+
               <div className="main-actions">
                 {home ? (
                   <>
@@ -1440,10 +1473,10 @@ function App() {
                       className="button primary"
                       onClick={() => setModal("create")}
                     >
-                      Make my tree <ArrowRight {...icon} />
+                      <Gift size={17} strokeWidth={1.8} /> Make my tree
                     </button>
                     <button
-                      className="button secondary"
+                      className="link-underlined"
                       onClick={() => setModal("open")}
                     >
                       Open a tree
@@ -1457,22 +1490,7 @@ function App() {
                           className="button primary"
                           onClick={() => setModal("gift")}
                         >
-                          <Gift {...icon} /> Leave a gift{" "}
-                          <ArrowRight {...icon} />
-                        </button>
-                      )}
-                      <button
-                        className={`button ${tree.unlocked ? "primary" : "secondary"}`}
-                        onClick={() => setModal("share")}
-                      >
-                        <Share2 {...icon} /> Share tree
-                      </button>
-                      {tree.isOwner && (
-                        <button
-                          className="button secondary"
-                          onClick={() => setModal("customize")}
-                        >
-                          <SlidersHorizontal {...icon} /> Customize
+                          <Gift size={17} strokeWidth={1.8} /> Leave a gift
                         </button>
                       )}
                       {tree.isOwner && tree.unlocked && gifts.length > 0 && (
@@ -1480,96 +1498,64 @@ function App() {
                           className="button primary"
                           onClick={() => setModal("gifts")}
                         >
-                          <Mail {...icon} /> Open your wishes
+                          <Mail size={17} strokeWidth={1.8} /> Open your wishes
                         </button>
                       )}
+                      <div className="secondary-links">
+                        <button
+                          className="link-underlined"
+                          onClick={() => setModal("share")}
+                        >
+                          Share tree
+                        </button>
+                        {tree.isOwner && (
+                          <button
+                            className="link-underlined"
+                            onClick={() => setModal("customize")}
+                          >
+                            Customize
+                          </button>
+                        )}
+                        <a className="link-underlined" href="/">
+                          Make yours
+                        </a>
+                      </div>
                     </>
                   )
                 )}
               </div>
-              {home ? (
-                <p className="small-note">
-                  <LockKeyhole size={14} /> Messages stay sealed until December
-                  25.
-                </p>
-              ) : (
-                tree?.isOwner && (
-                  <button
-                    className="text-button private-link"
-                    onClick={() => setModal("share")}
-                  >
-                    <LockKeyhole size={14} /> Save your private owner link
-                  </button>
-                )
-              )}
               {!home && !tree && !error && (
-                <p className="small-note">Loading your tree…</p>
+                <p className="intro-meta">Loading your tree…</p>
               )}
             </>
           )}
         </section>
-        <section className="scene-panel" aria-label="Christmas tree scene">
-          <div className="scene-glow" />
-          <div className="scene-top">
-            <div className="scene-live">
-              <span className="status-indicator" />
-              {home ? "The Evergreen tree" : `${tree?.name || "Your"}’s tree`}
-            </div>
-            <span className="scene-season">
-              CHRISTMAS{" "}
-              {new Date(tree?.unlockAt || christmas()).getUTCFullYear()}
-            </span>
-          </div>
-          <Stage
-            style={treeStyle}
-            gifts={gifts}
-            stageRef={stageRef}
-            paused={paused || !!modal}
-          />
-          <div className="scene-bottom">
-            <span className="drag-hint">
-              <RotateCcw size={15} strokeWidth={1.7} /> Drag to rotate
-            </span>
-            <div className="scene-controls">
-              <button
-                className="icon-button"
-                aria-label="Rotate tree left"
-                onClick={() => stageRef.current?.rotate(-1)}
-              >
-                <ChevronLeft {...icon} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label={paused ? "Play scene motion" : "Pause scene motion"}
-                aria-pressed={paused}
-                onClick={() => setPaused((p) => !p)}
-              >
-                {paused ? <Play {...icon} /> : <Pause {...icon} />}
-              </button>
-              <button
-                className="icon-button"
-                aria-label="Rotate tree right"
-                onClick={() => stageRef.current?.rotate(1)}
-              >
-                <ChevronRight {...icon} />
-              </button>
-            </div>
-          </div>
-          <span className="stage-caption">
-            {home
-              ? "A preview of your own holiday tree"
-              : gifts.length
-                ? `${gifts.length > 36 ? "36 displayed · " : ""}${gifts.length} ${gifts.length === 1 ? "wish" : "wishes"}`
-                : "The first wish is waiting to be left"}
-          </span>
-        </section>
+
+        <div className="scene-corner-controls">
+          <button
+            className="corner-btn"
+            aria-label="Rotate tree left"
+            onClick={() => stageRef.current?.rotate(-1)}
+          >
+            <ChevronLeft size={17} />
+          </button>
+          <button
+            className="corner-btn"
+            aria-label={paused ? "Play scene motion" : "Pause scene motion"}
+            aria-pressed={paused}
+            onClick={() => setPaused((p) => !p)}
+          >
+            {paused ? <Play size={15} /> : <Pause size={15} />}
+          </button>
+          <button
+            className="corner-btn"
+            aria-label="Rotate tree right"
+            onClick={() => stageRef.current?.rotate(1)}
+          >
+            <ChevronRight size={17} />
+          </button>
+        </div>
       </main>
-      <footer className="site-footer">
-        <span>Trees open at midnight UTC on December 25.</span>
-        <button className="text-button" onClick={() => setModal("help")}>
-          How Evergreen works <ArrowRight size={14} />
-        </button>
-      </footer>
       {modal === "create" && (
         <TreeCustomizerDialog mode="create" onClose={() => setModal(null)} />
       )}
