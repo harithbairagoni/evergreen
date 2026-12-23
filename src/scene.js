@@ -1001,13 +1001,13 @@ function makeTree(options, gifts = []) {
   }
   group.add(baseGroup);
 
-  // Glossy glazed ceramic tree tiers (7 stacked smooth bell tiers)
+  // Rich glazed evergreen ceramic tiers (balanced sheen so warm lights don't wash out the sage green)
   const ceramic = new THREE.MeshPhysicalMaterial({
     color: glazeSpec.hex,
-    roughness: 0.22,
-    metalness: 0.04,
-    clearcoat: 0.94,
-    clearcoatRoughness: 0.12,
+    roughness: 0.38,
+    metalness: 0.03,
+    clearcoat: 0.44,
+    clearcoatRoughness: 0.28,
   });
   const gold = new THREE.MeshPhysicalMaterial({
     color: "#d9b766",
@@ -1239,7 +1239,7 @@ export function createStage(element, { preview = false, onError } = {}) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let paused = reduced.matches;
   controls.autoRotate = !paused;
-  scene.add(new THREE.HemisphereLight("#ffffff", "#b8b4aa", 1.25));
+  scene.add(new THREE.HemisphereLight("#fff7ee", "#52413c", 0.92));
   const light = new THREE.DirectionalLight("#fff8eb", 2.0);
   light.position.set(-4.5, 9, 5.5);
   light.castShadow = true;
