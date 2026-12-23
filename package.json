@@ -1,0 +1,22 @@
+{
+  "name": "evergreen-christmas",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "server": "node server/index.mjs",
+    "build": "vite build",
+    "start": "node server/index.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0",
+    "lucide-react": "0.546.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.5"
+  }
+}
