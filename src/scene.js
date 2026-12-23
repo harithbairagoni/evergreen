@@ -906,6 +906,138 @@ function resolveStyle(options = {}) {
   };
 }
 
+function makeReindeer(brownMat, darkMat, antlerMat, isLead = false) {
+  const deer = new THREE.Group();
+  // Torso
+  const body = mesh(new THREE.BoxGeometry(0.11, 0.1, 0.24), brownMat, [0, 0.12, 0], deer);
+  body.castShadow = false;
+  // Neck & head
+  const neck = mesh(new THREE.BoxGeometry(0.06, 0.12, 0.06), brownMat, [0, 0.2, 0.1], deer);
+  neck.rotation.x = 0.25;
+  mesh(new THREE.BoxGeometry(0.075, 0.07, 0.11), brownMat, [0, 0.26, 0.15], deer);
+  // Antlers
+  for (const s of [-1, 1]) {
+    const a1 = mesh(new THREE.CylinderGeometry(0.006, 0.009, 0.09, 6), antlerMat, [s * 0.032, 0.32, 0.12], deer);
+    a1.rotation.z = s * -0.45;
+    a1.rotation.x = -0.35;
+    const a2 = mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.05, 5), antlerMat, [s * 0.05, 0.34, 0.1], deer);
+    a2.rotation.z = s * -0.8;
+  }
+  // Tiny tail
+  mesh(new THREE.SphereGeometry(0.025, 6, 5), material("#f3efe6", { roughness: 0.9 }), [0, 0.15, -0.13], deer);
+  // Lead reindeer Rudolph gets a tiny warm glowing red nose
+  if (isLead) {
+    const nose = new THREE.Mesh(
+      new THREE.SphereGeometry(0.022, 8, 6),
+      material("#ff3b3b", { emissive: "#ff2a2a", emissiveIntensity: 2.2 }),
+    );
+    nose.position.set(0, 0.255, 0.215);
+    deer.add(nose);
+  }
+  // 4 animated legs
+  const legs = [];
+  const legCoords = [
+    [-0.035, 0.06, 0.08],
+    [0.035, 0.06, 0.08],
+    [-0.035, 0.06, -0.08],
+    [0.035, 0.06, -0.08],
+  ];
+  legCoords.forEach(([lx, ly, lz]) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(lx, ly + 0.04, lz);
+    mesh(new THREE.BoxGeometry(0.026, 0.11, 0.026), darkMat, [0, -0.05, 0], pivot);
+    deer.add(pivot);
+    legs.push(pivot);
+  });
+  deer.userData.legs = legs;
+  return deer;
+}
+
+function makeSantaSleigh() {
+  const rig = new THREE.Group();
+  const redMat = new THREE.MeshPhysicalMaterial({
+    color: "#9f2626",
+    roughness: 0.32,
+    clearcoat: 0.65,
+  });
+  const goldMat = new THREE.MeshPhysicalMaterial({
+    color: "#d9b563",
+    metalness: 0.85,
+    roughness: 0.24,
+  });
+  const darkMat = material("#3b281d", { roughness: 0.85 });
+  const brownMat = material("#7a4f30", { roughness: 0.8 });
+  const creamMat = material("#f6f2ea", { roughness: 0.85 });
+  const skinMat = material("#f1c8ad", { roughness: 0.72 });
+  const antlerMat = material("#593a24", { roughness: 0.82 });
+
+  // Sleigh base & runners
+  const sleigh = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const runner = mesh(new THREE.BoxGeometry(0.024, 0.022, 0.54), goldMat, [s * 0.13, 0.02, 0], sleigh);
+    runner.castShadow = false;
+    const curl = mesh(new THREE.TorusGeometry(0.048, 0.011, 6, 12, Math.PI * 1.1), goldMat, [s * 0.13, 0.068, 0.27], sleigh);
+    curl.rotation.y = Math.PI / 2;
+  }
+  // Curved red sleigh body
+  mesh(new THREE.BoxGeometry(0.28, 0.14, 0.38), redMat, [0, 0.11, -0.02], sleigh);
+  // Gold side trim
+  mesh(new THREE.BoxGeometry(0.3, 0.022, 0.4), goldMat, [0, 0.18, -0.02], sleigh);
+  // High backrest
+  const back = mesh(new THREE.BoxGeometry(0.28, 0.16, 0.04), redMat, [0, 0.22, -0.19], sleigh);
+  back.rotation.x = -0.2;
+  // Tiny gift sack piled behind Santa
+  mesh(new THREE.SphereGeometry(0.11, 12, 10), material("#2d5a43", { roughness: 0.85 }), [0.02, 0.22, -0.1], sleigh);
+  mesh(new THREE.BoxGeometry(0.09, 0.09, 0.09), material("#d4a84f", { roughness: 0.4 }), [-0.07, 0.24, -0.12], sleigh);
+
+  // Miniature Santa sitting in the sleigh
+  const santa = new THREE.Group();
+  santa.position.set(0, 0.18, 0.04);
+  mesh(new THREE.CylinderGeometry(0.072, 0.085, 0.13, 12), redMat, [0, 0.06, 0], santa);
+  mesh(new THREE.BoxGeometry(0.16, 0.028, 0.12), creamMat, [0, 0.11, 0], santa);
+  mesh(new THREE.SphereGeometry(0.056, 12, 10), skinMat, [0, 0.165, 0.005], santa);
+  // White beard
+  mesh(new THREE.SphereGeometry(0.042, 10, 8), creamMat, [0, 0.14, 0.036], santa);
+  // Santa hat + bobble
+  const hat = mesh(new THREE.ConeGeometry(0.06, 0.11, 10), redMat, [0, 0.235, -0.015], santa);
+  hat.rotation.x = -0.28;
+  mesh(new THREE.SphereGeometry(0.022, 8, 6), creamMat, [0, 0.275, -0.048], santa);
+  sleigh.add(santa);
+
+  // Tiny warm lantern glowing on front of sleigh
+  const lantern = new THREE.Mesh(
+    new THREE.SphereGeometry(0.028, 8, 6),
+    material("#ffe8a8", { emissive: "#f7c252", emissiveIntensity: 2.3 }),
+  );
+  lantern.position.set(0, 0.19, 0.2);
+  sleigh.add(lantern);
+
+  rig.add(sleigh);
+
+  // Two reindeer pulling in front
+  const backDeer = makeReindeer(brownMat, darkMat, antlerMat, false);
+  backDeer.position.set(0, 0.02, 0.6);
+  const leadDeer = makeReindeer(brownMat, darkMat, antlerMat, true);
+  leadDeer.position.set(0, 0.06, 1.05);
+  rig.add(backDeer, leadDeer);
+
+  // Golden reins connecting sleigh to reindeer
+  for (const s of [-0.05, 0.05]) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(s * 1.4, 0.19, 0.16),
+      new THREE.Vector3(s, 0.16, 0.42),
+      new THREE.Vector3(s * 0.8, 0.2, 0.68),
+      new THREE.Vector3(s * 0.7, 0.24, 1.08),
+    ]);
+    mesh(new THREE.TubeGeometry(curve, 16, 0.006, 4, false), goldMat, null, rig);
+  }
+
+  // Slight scale so it reads as a charming miniature orbiting the tree
+  rig.scale.setScalar(0.92);
+  rig.userData.deers = [backDeer, leadDeer];
+  return rig;
+}
+
 function easeOutCubic(t) {
   return 1 - Math.pow(1 - t, 3);
 }
@@ -989,11 +1121,12 @@ function makeTree(options, gifts = []) {
     const random = seeded(gift.id || String(i));
     const ring = i < 11 ? 0 : 1;
     const slot = ring ? i - 11 : i;
+    // Spread gifts gracefully around & behind the tree so Santa glides past them
     const angle =
-      0.16 +
+      (i === 0 ? Math.PI * 0.85 : i === 1 ? -Math.PI * 0.72 : 0.4) +
       (slot * (ring ? 12 : 5) * 2 * Math.PI) / (ring ? 25 : 11) +
       (ring ? 0.48 : 0);
-    const radius = ring ? 2.28 : 1.76;
+    const radius = ring ? 2.28 : 1.72;
     const restY = 0.32;
     item.position.set(Math.sin(angle) * radius, restY, Math.cos(angle) * radius);
     item.rotation.y = angle + random() * 0.7 - 0.25;
@@ -1002,6 +1135,43 @@ function makeTree(options, gifts = []) {
     group.add(item);
     giftItems.push({ group: item, restY, restScale: scale, index: i });
   });
+
+  // Santa sleigh + reindeer + falling snow trail (ONLY visible once the tree receives its first gift!)
+  const hasGifts = gifts.length > 0;
+  let santaRig = null;
+  let sleighTrail = null;
+  if (hasGifts) {
+    santaRig = makeSantaSleigh();
+    group.add(santaRig);
+    // Soft falling snow particles emitted behind Santa's sleigh
+    const trailCount = 72;
+    const trailPositions = new Float32Array(trailCount * 3);
+    const trailAges = new Float32Array(trailCount);
+    for (let i = 0; i < trailCount; i++) {
+      trailPositions[i * 3] = 0;
+      trailPositions[i * 3 + 1] = -20;
+      trailPositions[i * 3 + 2] = 0;
+      trailAges[i] = i / trailCount;
+    }
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPositions, 3));
+    const trailMat = new THREE.PointsMaterial({
+      color: "#ffffff",
+      size: 0.075,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    });
+    sleighTrail = new THREE.Points(trailGeo, trailMat);
+    group.add(sleighTrail);
+    group.userData.santaRig = santaRig;
+    group.userData.sleighTrail = {
+      points: sleighTrail,
+      ages: trailAges,
+      cursor: 0,
+      spawnAcc: 0,
+    };
+  }
 
   // Apply assembly progress at elapsed seconds `elapsed`.
   function applyIntro(elapsed) {
@@ -1231,6 +1401,7 @@ export function createStage(element, { preview = false, onError } = {}) {
   resize();
   let frame;
   let last = performance.now();
+  let santaTime = 0;
   function animate(now) {
     const dt = Math.min((now - last) / 1000, 0.04);
     last = now;
@@ -1238,6 +1409,62 @@ export function createStage(element, { preview = false, onError } = {}) {
       if (content?.userData.applyIntro && !introDone) {
         introElapsed += dt;
         if (content.userData.applyIntro(introElapsed)) introDone = true;
+      }
+      // Santa sleigh & reindeer orbit behind & around the tree ONLY when the tree has >= 1 gift!
+      const rig = content?.userData.santaRig;
+      if (rig) {
+        if (!paused) santaTime += dt;
+        const angle = reduced.matches ? -Math.PI * 0.68 : santaTime * 0.52;
+        const rx = 2.65;
+        const rz = 2.35;
+        const sx = Math.cos(angle) * rx;
+        const sz = Math.sin(angle) * rz;
+        // Gently rise higher when passing behind the tree
+        const sy = 2.55 + Math.sin(angle * 2) * 0.34 + (sz < 0 ? 0.55 : -0.1);
+        rig.position.set(sx, sy, sz);
+        // Point forward along the tangent of the ellipse
+        const tx = -Math.sin(angle) * rx;
+        const tz = Math.cos(angle) * rz;
+        rig.rotation.y = Math.atan2(tx, tz);
+        rig.rotation.z = 0.08;
+        rig.rotation.x = Math.cos(angle * 2) * 0.05;
+        // Subtle leg gallop stride on both reindeer
+        const deers = rig.userData.deers || [];
+        deers.forEach((d, di) => {
+          (d.userData.legs || []).forEach((leg, li) => {
+            const phase = santaTime * 9.5 + di * 1.4 + (li < 2 ? 0 : Math.PI);
+            leg.rotation.x = reduced.matches ? 0 : Math.sin(phase) * 0.45;
+          });
+        });
+
+        // Update soft falling snow trail emitted from behind the sleigh
+        const trail = content.userData.sleighTrail;
+        if (trail && !paused && !reduced.matches) {
+          const posAttr = trail.points.geometry.attributes.position;
+          trail.spawnAcc += dt;
+          while (trail.spawnAcc >= 0.045) {
+            trail.spawnAcc -= 0.045;
+            const i = trail.cursor;
+            trail.cursor = (i + 1) % trail.ages.length;
+            posAttr.setXYZ(
+              i,
+              sx + (Math.random() - 0.5) * 0.45,
+              sy + (Math.random() - 0.5) * 0.25,
+              sz + (Math.random() - 0.5) * 0.45,
+            );
+            trail.ages[i] = 0;
+          }
+          for (let i = 0; i < trail.ages.length; i++) {
+            trail.ages[i] += dt * 0.26;
+            if (trail.ages[i] < 1) {
+              posAttr.setY(i, posAttr.getY(i) - dt * (0.48 + (i % 4) * 0.1));
+              posAttr.setX(i, posAttr.getX(i) + Math.sin(santaTime * 2 + i) * dt * 0.08);
+            } else {
+              posAttr.setY(i, -20);
+            }
+          }
+          posAttr.needsUpdate = true;
+        }
       }
       if (snowPoints && !paused) {
         const p = snowPoints.geometry.attributes.position;

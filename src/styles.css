@@ -14,7 +14,8 @@
   --surface: #f4f3ed;
   --tile: #e8e6de;
   --line: #19221e18;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 * {
   box-sizing: border-box;
@@ -413,7 +414,7 @@ svg {
 }
 @keyframes materialize {
   from {
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(8px) scale(0.95);
     opacity: 0;
   }
   to {
@@ -434,7 +435,8 @@ svg {
   color: var(--ink);
   box-shadow: 0 28px 80px #19221e28;
   overflow: auto;
-  animation: materialize 0.24s var(--ease);
+  animation: materialize 0.22s var(--ease-out);
+  transform-origin: center;
   overscroll-behavior: contain;
 }
 .modal.wide {
