@@ -1,5 +1,6 @@
 {
   "rewrites": [
-    { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }
+    { "source": "/t/:id", "destination": "/api/share?id=:id" },
+    { "source": "/((?!api/|assets/|og-image\\.png|photobooth-frame\\.jpg|favicon\\.svg|logo\\.svg).*)", "destination": "/index.html" }
   ]
 }

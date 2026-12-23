@@ -1653,7 +1653,12 @@ function ShareDialog({ tree, ownerKey, onClose }) {
         )}
         <button
           className="button primary full"
-          onClick={() => copy(sharing, "Invitation link")}
+          onClick={() =>
+            copy(
+              `Leave me a gift on my tree, I'll open it on the 25th. ${sharing}`,
+              "Invitation message",
+            )
+          }
         >
           Copy invitation <Share2 {...icon} />
         </button>
