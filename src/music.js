@@ -15,9 +15,15 @@ export async function startMusic() {
   if (!Audio) throw new Error("Audio is unavailable.");
   const ctx = new Audio();
   try {
-    await ctx.resume();
+    await Promise.race([
+      ctx.resume(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Autoplay blocked.")), 180),
+      ),
+    ]);
+    if (ctx.state !== "running") throw new Error("Autoplay blocked.");
   } catch (error) {
-    await ctx.close();
+    await ctx.close().catch(() => {});
     throw error;
   }
   const master = ctx.createGain();

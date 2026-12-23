@@ -1270,7 +1270,8 @@ function App() {
   const stageRef = useRef(null),
     music = useRef(null),
     toastTimer = useRef(null),
-    pendingAudio = useRef(false);
+    pendingAudio = useRef(false),
+    userMuted = useRef(false);
   async function refresh() {
     try {
       const data = await request(`/api/trees/${id}`, { ownerKey });
@@ -1309,13 +1310,40 @@ function App() {
       document.removeEventListener("visibilitychange", visibility);
     };
   }, [ownerKey]);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    let active = true;
+    async function tryStart() {
+      if (!active || userMuted.current || music.current || pendingAudio.current)
+        return;
+      pendingAudio.current = true;
+      try {
+        const stop = await startMusic();
+        if (!active || userMuted.current) {
+          stop?.();
+          return;
+        }
+        music.current = stop;
+        setSound(true);
+        window.removeEventListener("pointerdown", tryStart);
+        window.removeEventListener("keydown", tryStart);
+      } catch {
+        // Browser blocked autoplay until user interaction.
+      } finally {
+        pendingAudio.current = false;
+      }
+    }
+    tryStart();
+    window.addEventListener("pointerdown", tryStart, { passive: true });
+    window.addEventListener("keydown", tryStart, { passive: true });
+    return () => {
+      active = false;
+      window.removeEventListener("pointerdown", tryStart);
+      window.removeEventListener("keydown", tryStart);
       clearTimeout(toastTimer.current);
       music.current?.();
-    },
-    [],
-  );
+      music.current = null;
+    };
+  }, []);
   useEffect(() => {
     document.title = home
       ? "Evergreen · A little Christmas magic"
@@ -1331,11 +1359,13 @@ function App() {
   async function toggleSound() {
     if (pendingAudio.current) return;
     if (sound) {
+      userMuted.current = true;
       music.current?.();
       music.current = null;
       setSound(false);
       return;
     }
+    userMuted.current = false;
     pendingAudio.current = true;
     try {
       music.current = await startMusic();
