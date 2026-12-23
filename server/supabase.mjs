@@ -96,6 +96,13 @@ export function createSupabaseStore(env = process.env, clock = Date.now) {
     return rows?.[0] || null;
   }
 
+  async function readTreeMetadata(treeId) {
+    const rows = await rest(
+      `trees?id=eq.${encodeURIComponent(treeId.toLowerCase())}&select=name&limit=1`,
+    );
+    return rows?.[0] || null;
+  }
+
   async function readTree(treeId, ownerKey) {
     const row = await fetchTreeRow(treeId);
     if (!row) return null;
@@ -103,9 +110,11 @@ export function createSupabaseStore(env = process.env, clock = Date.now) {
     const serverNow = clock();
     const unlocked = serverNow >= Number(row.unlock_at);
     const reveal = isOwner && unlocked;
+    const visualFields = "id,shape,material,color,ribbon,pattern,created_at";
+    const giftFields = reveal ? `${visualFields},sender,message,emojis,photos` : visualFields;
     const giftRows =
       (await rest(
-        `gifts?tree_id=eq.${encodeURIComponent(row.id)}&order=created_at.asc&select=*`,
+        `gifts?tree_id=eq.${encodeURIComponent(row.id)}&order=created_at.asc&select=${giftFields}`,
       )) || [];
     const gifts = await Promise.all(
       giftRows.map(async (g) => {
@@ -231,5 +240,5 @@ export function createSupabaseStore(env = process.env, clock = Date.now) {
     };
   }
 
-  return { readTree, createTree, updateTree, addGift, close: () => {} };
+  return { readTree, readTreeMetadata, createTree, updateTree, addGift, close: () => {} };
 }

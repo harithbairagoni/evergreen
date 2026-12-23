@@ -134,6 +134,17 @@ svg {
   color: var(--muted);
 }
 
+/* A light placeholder while the original high-detail scene downloads. */
+.scene-loading {
+  pointer-events: none;
+  opacity: 0.85;
+}
+@media (max-width: 820px) {
+  .full-stage-layer .scene-loading {
+    inset: 0 0 32%;
+  }
+}
+
 /* Minimal floating header */
 .site-header {
   position: fixed;

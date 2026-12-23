@@ -25,7 +25,7 @@ export default async function handler(req, res) {
   try {
     const store = createSupabaseStore(process.env);
     if (store && id) {
-      const tree = await store.readTree(id, "");
+      const tree = await store.readTreeMetadata(id);
       if (tree?.name) {
         title = `${tree.name}'s tree`;
         description = `Leave ${tree.name} a gift with a message. It opens on December 25.`;
@@ -72,6 +72,7 @@ export default async function handler(req, res) {
     .replace("</head>", `    ${meta}\n  </head>`);
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Vary", "Sec-Fetch-Dest");
   res.setHeader("Cache-Control", "s-maxage=60, stale-while-revalidate=300");
   return res.status(200).send(html);
 }

@@ -1,6 +1,34 @@
 {
   "rewrites": [
-    { "source": "/t/:id", "destination": "/api/share?id=:id" },
-    { "source": "/((?!api/|assets/|og-image\\.png|photobooth-frame\\.(?:jpg|png)|favicon\\.svg|logo\\.svg).*)", "destination": "/index.html" }
+    {
+      "source": "/t/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "sec-fetch-dest",
+          "value": "document"
+        }
+      ],
+      "destination": "/index.html"
+    },
+    {
+      "source": "/t/:id",
+      "destination": "/api/share?id=:id"
+    },
+    {
+      "source": "/((?!api/|assets/|og-image\\.png|photobooth-frame\\.(?:jpg|png)|favicon\\.svg|logo\\.svg).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/t/:id",
+      "headers": [
+        {
+          "key": "Vary",
+          "value": "Sec-Fetch-Dest"
+        }
+      ]
+    }
   ]
 }

@@ -28,7 +28,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  createStage,
   defaultTreeStyle,
   floorLabels,
   giftColorLabels,
@@ -40,7 +39,8 @@ import {
   ribbonColorLabels,
   ribbonColors,
   topperLabels,
-} from "./scene.js";
+  sceneVisualKey,
+} from "./scene-config.js";
 import { startMusic } from "./music.js";
 import "./styles.css";
 
@@ -473,28 +473,77 @@ function Stage({
   preview = false,
   paused = false,
   stageRef,
+  ready = true,
 }) {
-  const host = useRef(null),
-    controller = useRef(null),
-    [failed, setFailed] = useState(false);
+  const host = useRef(null), controller = useRef(null);
+  const latest = useRef({ style, gifts, look, paused });
+  const lastVisual = useRef(null);
+  const [state, setState] = useState("loading");
+  // Keep the newest props available even while the scene chunk is downloading.
   useEffect(() => {
-    const stage = createStage(host.current, {
-      preview,
-      onError: () => setFailed(true),
-    });
-    controller.current = stage;
-    if (stageRef) stageRef.current = stage;
+    latest.current = { style, gifts, look, paused };
+    const stage = controller.current;
+    if (!stage) return;
+    const key = sceneVisualKey(latest.current, preview);
+    if (key !== lastVisual.current) {
+      stage.update(latest.current);
+      lastVisual.current = key;
+    }
+    stage.setPaused(paused);
+  }, [style, gifts, look, paused, preview]);
+  useEffect(() => {
+    let cancelled = false, stage = null, frame = 0, timer = 0;
+    if (!ready) {
+      // Download in parallel with tree data; do not build a throwaway demo scene.
+      import("./scene.js").catch(() => {});
+      return;
+    }
+    setState("loading");
+    async function load() {
+      try {
+        const { createStage } = await import("./scene.js");
+        if (cancelled) return;
+        // Schedule WebGL setup after the usable UI has had a chance to paint.
+        frame = requestAnimationFrame(() => {
+          timer = setTimeout(() => {
+            if (cancelled) return;
+            try {
+              stage = createStage(host.current, { preview, onError: () => setState("failed") });
+              if (!stage) return;
+              controller.current = stage;
+              if (stageRef) stageRef.current = stage;
+              stage.update(latest.current);
+              lastVisual.current = sceneVisualKey(latest.current, preview);
+              stage.setPaused(latest.current.paused);
+              setState("ready");
+            } catch (error) {
+              stage?.dispose();
+              stage = null;
+              controller.current = null;
+              if (stageRef) stageRef.current = null;
+              setState("failed");
+              console.error("Evergreen 3D scene could not start.", error);
+            }
+          }, 0);
+        });
+      } catch (error) {
+        if (!cancelled) {
+          setState("failed");
+          console.error("Evergreen 3D scene could not load.", error);
+        }
+      }
+    }
+    load();
     return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
       stage?.dispose();
+      controller.current = null;
+      lastVisual.current = null;
       if (stageRef) stageRef.current = null;
     };
-  }, [preview]);
-  useEffect(() => {
-    controller.current?.update({ style, gifts, look });
-  }, [style, gifts, look]);
-  useEffect(() => {
-    controller.current?.setPaused(paused);
-  }, [paused]);
+  }, [preview, ready, stageRef]);
   return (
     <div
       className={`stage-host ${preview ? "preview-stage" : ""}`}
@@ -506,10 +555,10 @@ function Stage({
           : "Interactive Christmas tree surrounded by wrapped gifts"
       }
     >
-      {failed && (
-        <div className="scene-fallback">
+      {state !== "ready" && (
+        <div className={`scene-fallback ${state === "loading" ? "scene-loading" : ""}`}>
           <TreePine size={preview ? 60 : 140} strokeWidth={0.8} />
-          <p>3D rendering is unavailable on this device.</p>
+          <p>{state === "failed" ? "3D rendering is unavailable on this device." : "Preparing your Christmas scene…"}</p>
         </div>
       )}
     </div>
@@ -1777,7 +1826,7 @@ function App() {
   }
   useEffect(() => {
     refresh();
-    const interval = setInterval(refresh, 20000);
+    const interval = setInterval(() => { if (!document.hidden) refresh(); }, 20000);
     const visibility = () => {
       if (!document.hidden) refresh();
     };
@@ -1880,6 +1929,7 @@ function App() {
           style={treeStyle}
           gifts={gifts}
           stageRef={stageRef}
+          ready={home || Boolean(tree)}
           paused={paused || !!modal}
         />
       </div>
