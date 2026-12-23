@@ -1307,9 +1307,9 @@ function ColorPicker({ label, value, choices, labels, onChange, grid = false }) 
     </fieldset>
   );
 }
-function GiftDialog({ tree, onClose, onSent }) {
+function GiftDialog({ tree, onClose, onSent, startWithMessage = false }) {
   const [look, setLook] = useState(defaultLook);
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(startWithMessage ? 2 : 1);
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [emojis, setEmojis] = useState([]);
@@ -2067,7 +2067,7 @@ function App() {
                           className="button primary"
                           onClick={() => setModal("gift")}
                         >
-                          <Gift size={17} strokeWidth={1.8} /> Leave a gift
+                          <Gift size={17} strokeWidth={1.8} /> {isHarithTree ? "Send gift" : "Leave a gift"}
                         </button>
                       )}
                       {tree.isOwner && tree.unlocked && gifts.length > 0 && (
@@ -2079,12 +2079,14 @@ function App() {
                         </button>
                       )}
                       <div className="secondary-links">
-                        <button
-                          className="link-underlined"
-                          onClick={() => setModal("share")}
-                        >
-                          {isHarithTree ? "Send gift link" : "Share tree"}
-                        </button>
+                        {(!isHarithTree || tree.isOwner) && (
+                          <button
+                            className="link-underlined"
+                            onClick={() => setModal("share")}
+                          >
+                            Share tree
+                          </button>
+                        )}
                         {!tree.isOwner && !isHarithTree && (
                           <button
                             className="link-underlined"
@@ -2162,6 +2164,7 @@ function App() {
       {modal === "gift" && tree && (
         <GiftDialog
           tree={tree}
+          startWithMessage={isHarithTree}
           onClose={() => setModal(null)}
           onSent={giftSent}
         />
