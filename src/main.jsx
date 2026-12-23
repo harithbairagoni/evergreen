@@ -45,6 +45,9 @@ import { startMusic } from "./music.js";
 import "./styles.css";
 
 const icon = { size: 19, strokeWidth: 1.7, "aria-hidden": true };
+// Harith requested a visitor-only invitation on his existing public tree.
+// The public ID is not an access credential; owner authorization is unchanged.
+const HARITH_TREE_ID = "mxxtw8";
 const defaultLook = {
   shape: "cube",
   material: "glossy",
@@ -1642,12 +1645,15 @@ function GiftDialog({ tree, onClose, onSent }) {
     </Modal>
   );
 }
-function ShareDialog({ tree, ownerKey, onClose }) {
+function ShareDialog({ tree, ownerKey, onClose, giftLinkMode = false }) {
   const [copyStatus, setCopyStatus] = useState("");
   const publicId = useId(),
     codeId = useId(),
     privateId = useId();
   const sharing = publicLink(tree.id);
+  const invitationText = tree.isOwner
+    ? "Leave me a gift on my tree, I'll open it on the 25th."
+    : `Leave ${tree.name} a gift on their Christmas tree. It opens on December 25.`;
   async function copy(value, label) {
     try {
       await navigator.clipboard.writeText(value);
@@ -1656,10 +1662,28 @@ function ShareDialog({ tree, ownerKey, onClose }) {
       setCopyStatus("Select the value and copy it manually.");
     }
   }
+  async function sendGiftLink() {
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `${tree.name}'s Christmas tree`,
+          text: invitationText,
+          url: sharing,
+        });
+        return;
+      } catch (error) {
+        if (error?.name === "AbortError") return;
+        // If a device cannot use native sharing, offer the same public link by copy.
+      }
+    }
+    await copy(`${invitationText} ${sharing}`, "Gift invitation");
+  }
   return (
     <Modal
-      title="Share your Christmas tree"
-      subtitle="Send this link or tree code to friends so they can leave you a gift."
+      title={giftLinkMode ? "Send gift link" : "Share your Christmas tree"}
+      subtitle={giftLinkMode
+        ? "Send this public link to friends so they can leave a Christmas gift."
+        : "Send this link or tree code to friends so they can leave you a gift."}
       onClose={onClose}
     >
       <div className="form-stack">
@@ -1727,14 +1751,9 @@ function ShareDialog({ tree, ownerKey, onClose }) {
         )}
         <button
           className="button primary full"
-          onClick={() =>
-            copy(
-              `Leave me a gift on my tree, I'll open it on the 25th. ${sharing}`,
-              "Invitation message",
-            )
-          }
+          onClick={giftLinkMode ? sendGiftLink : () => copy(`${invitationText} ${sharing}`, "Invitation message")}
         >
-          Copy invitation <Share2 {...icon} />
+          {giftLinkMode ? "Send gift link" : "Copy invitation"} <Share2 {...icon} />
         </button>
         {copyStatus && (
           <p className="fine-print" role="status">
@@ -1922,6 +1941,7 @@ function App() {
     floor: tree?.floor || defaultTreeStyle.floor,
   };
   const treeMissing = !home && error && !tree;
+  const isHarithTree = !home && tree?.id === HARITH_TREE_ID;
   return (
     <div className="app-shell">
       <div className="full-stage-layer" aria-label="Christmas tree scene">
@@ -2063,9 +2083,9 @@ function App() {
                           className="link-underlined"
                           onClick={() => setModal("share")}
                         >
-                          Share tree
+                          {isHarithTree ? "Send gift link" : "Share tree"}
                         </button>
-                        {!tree.isOwner && (
+                        {!tree.isOwner && !isHarithTree && (
                           <button
                             className="link-underlined"
                             onClick={() => setModal("open")}
@@ -2150,6 +2170,7 @@ function App() {
         <ShareDialog
           tree={tree}
           ownerKey={ownerKey}
+          giftLinkMode={isHarithTree}
           onClose={() => setModal(null)}
         />
       )}
